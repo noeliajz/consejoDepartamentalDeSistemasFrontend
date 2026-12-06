@@ -24,6 +24,10 @@ export default function Login() {
     try {
       setLoading(true);
       const response = await api.post("/auth/login", { mail: email.trim(), password });
+      if (!response.data?.token) {
+        setError("El servidor no devolvió un token JWT válido. Reiniciá el backend actualizado.");
+        return;
+      }
       iniciarSesion(response.data.token, response.data.usuario);
       navigate("/Dashboard");
     } catch (err) {
