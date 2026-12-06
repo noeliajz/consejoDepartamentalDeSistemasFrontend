@@ -1,690 +1,169 @@
-// src/pages/Usuario.jsx
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { UserPlus, Unlock, Trash2, Edit, Search } from "lucide-react";
+import LayoutAdmin from "../Components/LayoutAdmin";
+import api, { getErrorMessage } from "../services/api";
 
-import React, { useEffect, useState } from "react";
-
-import NavbarHorizontalAdmin from "../Components/NavbarHorizontalAdmin";
-
-import axios from "axios";
-
-import { useNavigate } from "react-router-dom";
-
-import {
-  Plus,
-  Search,
-  Bell,
-  Users,
-  ShieldCheck,
-  Clock3,
-  Mail,
-  Pencil,
-  Trash2,
-  Download,
-  Phone,
-} from "lucide-react";
-
-const API = "http://localhost:5000/api/usuarios";
-
-const Usuario = () => {
-  const navigate = useNavigate();
-
-  const user = {
-    role: "admin",
-  };
-
+export default function Usuario() {
   const [usuarios, setUsuarios] = useState([]);
-
-  const [busqueda, setBusqueda] = useState("");
-
+  const [q, setQ] = useState("");
+  const [rolFiltro, setRolFiltro] = useState("");
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
-  // =========================
-  // OBTENER USUARIOS
-  // =========================
-  const obtenerUsuarios = async () => {
+  const cargar = async () => {
     try {
       setLoading(true);
-
-      const response = await axios.get(API);
-
-      console.log(response.data);
-
-      if (Array.isArray(response.data)) {
-        setUsuarios(response.data);
-      } else {
-        setUsuarios([]);
-      }
-    } catch (error) {
-      console.error("Error al obtener usuarios:", error);
-
-      setUsuarios([]);
+      const res = await api.get("/usuarios", { params: { q: q || undefined, rol: rolFiltro || undefined } });
+      setUsuarios(res.data || []);
+    } catch (err) {
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    obtenerUsuarios();
-  }, []);
+    cargar();
+  }, [rolFiltro]);
 
-  // =========================
-  // ELIMINAR
-  // =========================
-  const eliminarUsuario = async (id) => {
-    const confirmar = window.confirm("¿Desea eliminar este usuario?");
-
-    if (!confirmar) return;
-
+  const handleDesbloquear = async (id) => {
     try {
-      await axios.delete(`${API}/${id}`);
-
-      obtenerUsuarios();
-
-      alert("Usuario eliminado correctamente");
-    } catch (error) {
-      console.error(error);
-
-      alert("Error al eliminar usuario");
+      await api.post(`/usuarios/${id}/desbloquear`);
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
     }
   };
 
-  // =========================
-  // PDF
-  // =========================
-  const generarPDF = (usuario) => {
-    window.print();
+  const handleEliminar = async (id) => {
+    if (!window.confirm("¿Seguro que querés eliminar este usuario?")) return;
+    try {
+      await api.delete(`/usuarios/${id}`);
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
   };
 
-  // =========================
-  // FILTRAR
-  // =========================
-  const usuariosFiltrados = usuarios.filter((u) =>
-    `
-        ${u.nombre || ""}
-        ${u.apellido || ""}
-        ${u.mail || ""}
-        ${u.rol || ""}
-        ${u.estado || ""}
-        ${u.claustro || ""}
-      `
-      .toLowerCase()
-      .includes(busqueda.toLowerCase()),
-  );
-
-  // =========================
-  // CONTADORES
-  // =========================
-  const totalUsuarios = usuarios.length;
-
-  const administradores = usuarios.filter((u) => u.rol === "admin").length;
-
-  const activos = usuarios.filter((u) => u.estado === "Activo").length;
-
   return (
-    <div className="flex bg-slate-100 min-h-screen">
-      {/* Navbar */}
-      <NavbarHorizontalAdmin user={user} />
-
-      {/* Contenido */}
-      <main className="flex-1 ml-64 p-8">
-        {/* Header */}
-        <div
-          className="
-            bg-white
-            rounded-2xl
-            shadow-sm
-            border
-            border-slate-200
-            p-6
-            mb-8
-            flex
-            items-center
-            justify-between
-          "
+    <LayoutAdmin
+      title="Gestión de Usuarios y Roles"
+      subtitle="Administración de cuentas, permisos institucionales y reactivación de usuarios bloqueados"
+      actions={
+        <Link
+          to="/NuevoUsuario"
+          className="px-4 py-2 rounded-xl bg-[#154696] hover:bg-[#1d63dc] text-white text-xs font-semibold no-underline flex items-center gap-1.5"
         >
-          <div>
-            <h1
-              className="
-                text-3xl
-                font-bold
-                text-slate-800
-              "
-            >
-              Gestión de Usuarios
-            </h1>
+          <UserPlus className="w-4 h-4" /> Nuevo Usuario
+        </Link>
+      }
+    >
+      {error && <div className="mb-4 p-3 rounded-xl bg-blue-50 border border-blue-300 text-xs text-[#0a2558]">{error}</div>}
 
-            <p
-              className="
-                text-slate-500
-                mt-1
-              "
-            >
-              Administración de usuarios y accesos del sistema
-            </p>
-          </div>
-
-          <div
-            className="
-              flex
-              items-center
-              gap-4
-            "
-          >
-            <button
-              className="
-                flex
-                items-center
-                gap-2
-                px-5
-                py-3
-                rounded-xl
-                border
-                border-slate-300
-                text-slate-700
-                hover:bg-slate-100
-                transition
-              "
-            >
-              <Bell size={18} />
-              Notificaciones
-            </button>
-
-            <button
-              onClick={() => navigate("/NuevoUsuario")}
-              className="
-                flex
-                items-center
-                gap-2
-                px-5
-                py-3
-                rounded-xl
-                bg-blue-700
-                hover:bg-blue-800
-                text-white
-                shadow-md
-                transition
-              "
-            >
-              <Plus size={18} />
-              Nuevo usuario
-            </button>
-          </div>
-        </div>
-
-        {/* Cards */}
-        <div
-          className="
-            grid
-            grid-cols-1
-            md:grid-cols-3
-            gap-6
-            mb-8
-          "
-        >
-          <CardResumen
-            titulo="Usuarios registrados"
-            valor={totalUsuarios}
-            icon={<Users size={24} />}
-          />
-
-          <CardResumen
-            titulo="Administradores"
-            valor={administradores}
-            icon={<ShieldCheck size={24} />}
-          />
-
-          <CardResumen
-            titulo="Usuarios activos"
-            valor={activos}
-            icon={<Clock3 size={24} />}
+      <div className="bg-white rounded-2xl border border-blue-100 p-4 mb-5 flex flex-wrap gap-3 items-center">
+        <div className="flex items-center gap-2 border border-slate-300 rounded-xl px-3 py-2 flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-slate-400" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && cargar()}
+            placeholder="Buscar por nombre, apellido o correo..."
+            className="outline-none text-sm w-full"
           />
         </div>
-
-        {/* Tabla */}
-        <div
-          className="
-            bg-white
-            rounded-2xl
-            shadow-sm
-            border
-            border-slate-200
-            p-6
-          "
+        <select
+          value={rolFiltro}
+          onChange={(e) => setRolFiltro(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
         >
-          {/* Top */}
-          <div
-            className="
-              flex
-              items-center
-              justify-between
-              mb-6
-            "
-          >
-            <div>
-              <h2
-                className="
-                  text-xl
-                  font-semibold
-                  text-slate-800
-                "
-              >
-                Usuarios del sistema
-              </h2>
+          <option value="">Todos los roles</option>
+          <option value="administrador">Administrador</option>
+          <option value="director">Director</option>
+          <option value="secretaria">Secretaría</option>
+          <option value="consejero">Consejero</option>
+        </select>
+        <button
+          onClick={cargar}
+          className="px-4 py-2 rounded-xl bg-[#0a2558] text-white text-xs font-semibold"
+        >
+          Buscar
+        </button>
+      </div>
 
-              <p
-                className="
-                  text-slate-500
-                  text-sm
-                  mt-1
-                "
-              >
-                Control y gestión de accesos institucionales
-              </p>
-            </div>
-
-            <div className="relative">
-              <Search
-                size={18}
-                className="
-                  absolute
-                  left-3
-                  top-3
-                  text-slate-400
-                "
-              />
-
-              <input
-                type="text"
-                placeholder="Buscar usuario..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                className="
-                  pl-10
-                  pr-4
-                  py-2
-                  rounded-xl
-                  border
-                  border-slate-300
-                  focus:outline-none
-                  focus:ring-2
-                  focus:ring-blue-500
-                "
-              />
-            </div>
-          </div>
-
-          {/* Tabla */}
-          <div className="overflow-x-auto">
-            <table
-              className="
-                w-full
-                border-collapse
-              "
-            >
-              <thead>
-                <tr
-                  className="
-                    border-b
-                    border-slate-200
-                    text-slate-500
-                    text-sm
-                  "
-                >
-                  <th className="text-left py-4">Usuario</th>
-
-                  <th className="text-left py-4">Contacto</th>
-
-                  <th className="text-left py-4">Rol</th>
-
-                  <th className="text-left py-4">Claustro</th>
-
-                  <th className="text-left py-4">Estado</th>
-
-                  <th className="text-left py-4">Acciones</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td
-                      colSpan="6"
-                      className="
-                        text-center
-                        py-10
-                        text-slate-500
-                      "
-                    >
-                      Cargando usuarios...
+      <div className="bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-[#0a2558] text-white text-xs uppercase">
+              <tr>
+                <th className="px-4 py-3">Nombre</th>
+                <th className="px-4 py-3">Correo</th>
+                <th className="px-4 py-3">Claustro / Tipo</th>
+                <th className="px-4 py-3">Rol</th>
+                <th className="px-4 py-3">Estado</th>
+                <th className="px-4 py-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-blue-50">
+              {loading ? (
+                <tr><td colSpan={6} className="p-6 text-center text-slate-500">Cargando usuarios...</td></tr>
+              ) : usuarios.length === 0 ? (
+                <tr><td colSpan={6} className="p-6 text-center text-slate-500">Sin resultados.</td></tr>
+              ) : (
+                usuarios.map((u) => (
+                  <tr key={u.ID_Usuario} className="hover:bg-blue-50/40">
+                    <td className="px-4 py-3 font-semibold text-[#0a2558]">
+                      {u.nombre} {u.apellido}
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">{u.mail}</td>
+                    <td className="px-4 py-3 capitalize text-slate-600">
+                      {u.claustro} · {u.tipo}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-[#154696] capitalize">
+                        {u.rol}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                          u.estado === "Activo"
+                            ? "bg-sky-100 text-[#0a2558]"
+                            : "bg-slate-200 text-slate-700"
+                        }`}
+                      >
+                        {u.estado} {u.bloqueado ? "(Bloqueado)" : ""}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                      {(u.bloqueado || u.estado === "Bloqueado") && (
+                        <button
+                          onClick={() => handleDesbloquear(u.ID_Usuario)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold"
+                        >
+                          <Unlock className="w-3.5 h-3.5" /> Desbloquear
+                        </button>
+                      )}
+                      <Link
+                        to={`/EditarUsuario/${u.ID_Usuario}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#154696] hover:bg-blue-100 text-xs font-semibold no-underline"
+                      >
+                        <Edit className="w-3.5 h-3.5" /> Editar
+                      </Link>
+                      <button
+                        onClick={() => handleEliminar(u.ID_Usuario)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </td>
                   </tr>
-                ) : (
-                  <>
-                    {usuariosFiltrados.map((usuario) => (
-                      <tr
-                        key={usuario._id}
-                        className="
-                            border-b
-                            border-slate-100
-                            hover:bg-slate-50
-                            transition
-                          "
-                      >
-                        {/* Usuario */}
-                        <td className="py-5">
-                          <div
-                            className="
-                                flex
-                                items-center
-                                gap-4
-                              "
-                          >
-                            <div
-                              className="
-                                  w-12
-                                  h-12
-                                  rounded-full
-                                  bg-blue-100
-                                  text-blue-700
-                                  flex
-                                  items-center
-                                  justify-center
-                                  font-bold
-                                "
-                            >
-                              {(usuario.nombre || "U").charAt(0).toUpperCase()}
-                            </div>
-
-                            <div>
-                              <h3
-                                className="
-                                    font-semibold
-                                    text-slate-800
-                                  "
-                              >
-                                {usuario.nombre} {usuario.apellido}
-                              </h3>
-
-                              <p
-                                className="
-                                    text-sm
-                                    text-slate-500
-                                  "
-                              >
-                                {usuario.tipo}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Contacto */}
-                        <td className="py-5">
-                          <div
-                            className="
-                                space-y-1
-                              "
-                          >
-                            <div
-                              className="
-                                  flex
-                                  items-center
-                                  gap-2
-                                  text-sm
-                                  text-slate-600
-                                "
-                            >
-                              <Mail size={14} />
-
-                              {usuario.mail || "Sin mail"}
-                            </div>
-
-                            <div
-                              className="
-                                  flex
-                                  items-center
-                                  gap-2
-                                  text-sm
-                                  text-slate-600
-                                "
-                            >
-                              <Phone size={14} />
-
-                              {usuario.celular || "Sin celular"}
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Rol */}
-                        <td className="py-5">
-                          <RolBadge rol={usuario.rol} />
-                        </td>
-
-                        {/* Claustro */}
-                        <td
-                          className="
-                              py-5
-                              text-slate-600
-                            "
-                        >
-                          {usuario.claustro || "-"}
-                        </td>
-
-                        {/* Estado */}
-                        <td className="py-5">
-                          <EstadoBadge estado={usuario.estado} />
-                        </td>
-
-                        {/* Acciones */}
-                        <td className="py-5">
-                          <div
-                            className="
-                                flex
-                                items-center
-                                gap-3
-                                flex-wrap
-                              "
-                          >
-                            {/* EDITAR */}
-                            <button
-                              onClick={() =>
-                                navigate(`/EditarUsuario/${usuario._id}`)
-                              }
-                              className="
-                                  rounded-lg
-                                  border
-                                  border-yellow-200
-                                  bg-yellow-50
-                                  px-4
-                                  py-2
-                                  text-sm
-                                  font-semibold
-                                  text-yellow-700
-                                  hover:bg-yellow-100
-                                  transition
-                                "
-                            >
-                              <Pencil size={16} />
-                            </button>
-
-                            {/* PDF */}
-                            <button
-                              onClick={() => generarPDF(usuario)}
-                              className="
-                                  flex
-                                  items-center
-                                  gap-2
-                                  rounded-lg
-                                  border
-                                  border-blue-200
-                                  bg-blue-50
-                                  px-4
-                                  py-2
-                                  text-sm
-                                  font-semibold
-                                  text-blue-700
-                                  hover:bg-blue-100
-                                  transition
-                                "
-                            >
-                              <Download size={16} />
-                              PDF
-                            </button>
-
-                            {/* ELIMINAR */}
-                            <button
-                              onClick={() => eliminarUsuario(usuario._id)}
-                              className="
-                                  flex
-                                  items-center
-                                  gap-2
-                                  rounded-lg
-                                  border
-                                  border-red-200
-                                  bg-red-50
-                                  px-4
-                                  py-2
-                                  text-sm
-                                  font-semibold
-                                  text-red-700
-                                  hover:bg-red-100
-                                  transition
-                                "
-                            >
-                              <Trash2 size={16} />
-                              Eliminar
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-
-                    {usuariosFiltrados.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan="6"
-                          className="
-                            text-center
-                            py-10
-                            text-slate-500
-                          "
-                        >
-                          No se encontraron usuarios
-                        </td>
-                      </tr>
-                    )}
-                  </>
-                )}
-              </tbody>
-            </table>
-          </div>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
-      </main>
-    </div>
-  );
-};
-
-const CardResumen = ({ titulo, valor, icon }) => {
-  return (
-    <div
-      className="
-        bg-white
-        rounded-2xl
-        border
-        border-slate-200
-        shadow-sm
-        p-6
-        flex
-        items-center
-        justify-between
-        hover:shadow-md
-        transition
-      "
-    >
-      <div>
-        <p
-          className="
-            text-slate-500
-            text-sm
-          "
-        >
-          {titulo}
-        </p>
-
-        <h3
-          className="
-            text-3xl
-            font-bold
-            text-slate-800
-            mt-2
-          "
-        >
-          {valor}
-        </h3>
       </div>
-
-      <div
-        className="
-          w-14
-          h-14
-          rounded-2xl
-          bg-blue-100
-          flex
-          items-center
-          justify-center
-          text-blue-700
-        "
-      >
-        {icon}
-      </div>
-    </div>
+    </LayoutAdmin>
   );
-};
-
-const RolBadge = ({ rol }) => {
-  const colores = {
-    admin: "bg-blue-100 text-blue-700",
-
-    user: "bg-green-100 text-green-700",
-
-    moderador: "bg-purple-100 text-purple-700",
-  };
-
-  return (
-    <span
-      className={`
-        px-3
-        py-1
-        rounded-full
-        text-sm
-        font-medium
-        ${colores[rol] || "bg-slate-100 text-slate-700"}
-      `}
-    >
-      {rol}
-    </span>
-  );
-};
-
-const EstadoBadge = ({ estado }) => {
-  const colores = {
-    Activo: "bg-green-100 text-green-700",
-
-    Baja: "bg-red-100 text-red-700",
-  };
-
-  return (
-    <span
-      className={`
-        px-3
-        py-1
-        rounded-full
-        text-sm
-        font-medium
-        ${colores[estado] || "bg-slate-100 text-slate-700"}
-      `}
-    >
-      {estado}
-    </span>
-  );
-};
-
-export default Usuario;
+}

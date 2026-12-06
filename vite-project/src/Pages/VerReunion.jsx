@@ -1,283 +1,251 @@
-import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import axios from "axios";
-import NavbarHorizontalAdmin from "../components/NavbarHorizontalAdmin";
-import {
-  ArrowLeft,
-  CalendarDays,
-  Users,
-  FileText,
-  Tag,
-  ClipboardList,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { Play, Lock, ListPlus, Bell, CheckSquare, UserCheck, UserX, ExternalLink } from "lucide-react";
+import LayoutAdmin from "../Components/LayoutAdmin";
+import api, { getErrorMessage } from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
-const VerReunion = () => {
-  const navigate = useNavigate();
+export default function VerReunion() {
   const { id } = useParams();
+  const { puedeGestionar } = useAuth();
   const [reunion, setReunion] = useState(null);
-  const [temas, setTemas] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [consejeros, setConsejeros] = useState([]);
+  const [comparativa, setComparativa] = useState(null);
+  const [waLinks, setWaLinks] = useState([]);
+  const [mensaje, setMensaje] = useState("");
 
-  const obtenerReunion = async () => {
+  const cargar = async () => {
     try {
-      const response = await axios.get(
-        `http://127.0.0.1:5000/api/reuniones/${id}`,
-      );
-      setReunion(response.data);
-
-      const temasData = response.data.temas;
-
-      // CASO 1: temas es un string de texto directo
-      if (typeof temasData === "string" && temasData.trim() !== "") {
-        setTemas([{ _id: "texto", descripcion: temasData }]);
-        return;
-      }
-
-      // CASO 2: temas es un array de IDs
-      if (Array.isArray(temasData) && temasData.length > 0) {
-        const responseTemas = await axios.get(
-          "http://127.0.0.1:5000/api/temas",
-        );
-        const todosLosTemas = responseTemas.data;
-
-        const temasFiltrados = todosLosTemas.filter((tema) =>
-          temasData.map((t) => String(t)).includes(String(tema._id)),
-        );
-
-        setTemas(temasFiltrados);
-        return;
-      }
-
-      setTemas([]);
-    } catch (error) {
-      console.error(error);
-      alert("Error al obtener la reunión");
-    } finally {
-      setLoading(false);
+      const [rReu, rCons, rComp] = await Promise.all([
+        api.get(`/reuniones/${id}`),
+        api.get("/consejeros"),
+        api.get(`/reuniones/${id}/comparativa`),
+      ]);
+      setReunion(rReu.data);
+      setConsejeros(rCons.data || []);
+      setComparativa(rComp.data);
+    } catch (err) {
+      setMensaje(getErrorMessage(err));
     }
   };
 
   useEffect(() => {
-    obtenerReunion();
-  }, []);
+    cargar();
+  }, [id]);
 
-  const getTipoColor = (tipo) => {
-    switch (tipo) {
-      case "Extraordinaria":
-        return "bg-yellow-100 text-yellow-700 border-yellow-200";
-      default:
-        return "bg-blue-100 text-blue-700 border-blue-200";
+  const registrarAsistencia = async (idConsejero, estado) => {
+    try {
+      const res = await api.post("/asistencias", {
+        ID_Reunion: Number(id),
+        ID_Consejero: idConsejero,
+        estado,
+      });
+      const ev = res.data?.evaluacion_faltas;
+      if (ev?.baja_automatica) {
+        setMensaje(
+          `ATENCIÓN: ${ev.nombre} alcanzó el límite (${ev.faltasConsecutivas} consec. / ${ev.faltasAlternadas} alt.) y pasó a Baja. ${
+            ev.suplente_activado ? `Suplente habilitado: ${ev.suplente_activado.nombre}.` : ""
+          }`
+        );
+      } else {
+        setMensaje(res.data?.justificadaPorLicencia ? "Ausencia justificada por licencia vigente." : "Asistencia registrada.");
+      }
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
     }
   };
 
-  const getEstadoColor = (estado) => {
-    switch (estado) {
-      case "Cerrada":
-        return "bg-green-100 text-green-700 border-green-200";
-      case "Abierta":
-        return "bg-orange-100 text-orange-700 border-orange-200";
-      default:
-        return "bg-slate-100 text-slate-700 border-slate-200";
+  const armarODD = async () => {
+    try {
+      const res = await api.post(`/reuniones/${id}/orden-dia`);
+      setMensaje(res.data?.mensaje);
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#f0f4f8] pt-16">
-        <NavbarHorizontalAdmin user={{ role: "admin" }} />
-        <div className="flex items-center justify-center h-64">
-          <p className="text-slate-500 text-sm">Cargando reunión...</p>
-        </div>
-      </div>
-    );
-  }
+  const convocar = async () => {
+    try {
+      const res = await api.post("/citaciones/convocar", {
+        ID_Reunion: Number(id),
+        canales: ["whatsapp", "email"],
+        forzar: true,
+      });
+      setMensaje(res.data?.mensaje);
+      const links = [];
+      for (const d of res.data?.detalle || []) {
+        for (const e of d.envios || []) {
+          if (e.canal === "WhatsApp" && e.wa_link) links.push({ nombre: d.nombre, link: e.wa_link });
+        }
+      }
+      setWaLinks(links);
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
 
-  if (!reunion) {
-    return (
-      <div className="min-h-screen bg-[#f0f4f8] pt-16">
-        <NavbarHorizontalAdmin user={{ role: "admin" }} />
-        <div className="flex items-center justify-center h-64">
-          <p className="text-slate-500 text-sm">No se encontró la reunión.</p>
-        </div>
-      </div>
-    );
-  }
+  const iniciarSesion = async () => {
+    try {
+      await api.post(`/reuniones/${id}/iniciar`, {});
+      setMensaje("Sesión iniciada formalmente.");
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
+
+  const cerrarSesion = async () => {
+    if (!window.confirm("¿Cerrar formalmente la sesión? Se congelarán votaciones, se evaluarán bajas y se generará el Acta Borrador.")) return;
+    try {
+      const res = await api.post(`/reuniones/${id}/cerrar`, {});
+      setMensaje(`${res.data?.mensaje} (Acta ID #${res.data?.ID_Acta})`);
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
+
+  if (!reunion) return <LayoutAdmin title="Sesión del Consejo"><p className="text-sm">{mensaje || "Cargando..."}</p></LayoutAdmin>;
+
+  const cerrada = reunion.estado === "Cerrada";
+  const mapaAsist = {};
+  for (const a of reunion.asistencias || []) mapaAsist[a.ID_Consejero] = a.estado;
 
   return (
-    <div className="min-h-screen bg-[#f0f4f8] pt-16">
-      <NavbarHorizontalAdmin user={{ role: "admin" }} />
+    <LayoutAdmin
+      title={`Sesión #${reunion.ID_Reunion} — ${reunion.tipo} (${reunion.subtipo || "Ordinaria"})`}
+      subtitle={`Fecha: ${reunion.fecha} · Lugar: ${reunion.lugar} · Estado: ${reunion.estado} · Quórum: ${reunion.quorumPresente ?? 0}/${reunion.quorumRequerido ?? 0}`}
+      actions={
+        puedeGestionar && !cerrada && (
+          <>
+            <button onClick={armarODD} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 text-[#0a2558] border border-blue-200 text-xs font-semibold">
+              <ListPlus className="w-3.5 h-3.5" /> Armar ODD
+            </button>
+            <button onClick={convocar} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold">
+              <Bell className="w-3.5 h-3.5" /> Citar WhatsApp/Email
+            </button>
+            {reunion.estado !== "En Curso" && (
+              <button onClick={iniciarSesion} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#154696] text-white text-xs font-semibold">
+                <Play className="w-3.5 h-3.5" /> Iniciar Sesión
+              </button>
+            )}
+            <button onClick={cerrarSesion} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0a2558] text-white text-xs font-semibold">
+              <Lock className="w-3.5 h-3.5" /> Cerrar Sesión
+            </button>
+          </>
+        )
+      }
+    >
+      {mensaje && <div className="mb-4 p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs font-semibold text-[#0a2558]">{mensaje}</div>}
 
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* HEADER */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-800">
-              Detalle de reunión
-            </h1>
-            <p className="text-slate-500 mt-1 text-sm">
-              Información completa de la reunión
-            </p>
-          </div>
-          <button
-            onClick={() => navigate("/Reunion")}
-            className="flex items-center gap-2 border border-slate-300 bg-white px-4 py-2 rounded-xl hover:bg-slate-100 transition text-sm font-medium self-start sm:self-auto"
-          >
-            <ArrowLeft size={16} />
-            Volver
-          </button>
+      {waLinks.length > 0 && (
+        <div className="mb-5 p-4 bg-white rounded-2xl border border-blue-200 flex flex-wrap gap-2 items-center">
+          <span className="text-xs font-bold text-[#0a2558]">Enlaces directos WhatsApp:</span>
+          {waLinks.map((w, i) => (
+            <a key={i} href={w.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#154696] text-white text-xs no-underline">
+              {w.nombre} <ExternalLink className="w-3 h-3" />
+            </a>
+          ))}
         </div>
+      )}
 
-        {/* CARD PRINCIPAL */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-5">
-          {/* BANDA SUPERIOR */}
-          <div className="h-2 w-full" style={{ background: "#1a3a6b" }} />
-
-          <div className="p-6 sm:p-8">
-            {/* BADGES */}
-            <div className="flex flex-wrap gap-2 mb-6">
-              <span
-                className={`px-3 py-1 rounded-full text-xs font-semibold border ${getTipoColor(reunion.tipo)}`}
-              >
-                {reunion.tipo}
-              </span>
-              <span
-                className={`px-3 py-1 rounded-full text-xs font-semibold border ${getEstadoColor(reunion.estado)}`}
-              >
-                {reunion.estado}
-              </span>
-            </div>
-
-            {/* GRID DE DATOS */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              {/* FECHA */}
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                  <CalendarDays size={18} />
-                </div>
-                <div>
-                  <p className="text-xs text-slate-400 font-medium uppercase tracking-wide">
-                    Fecha
-                  </p>
-                  <p className="text-slate-800 font-semibold mt-0.5 text-sm sm:text-base">
-                    {new Date(reunion.fecha).toLocaleDateString("es-AR", {
-                      weekday: "long",
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })}
-                  </p>
-                </div>
-              </div>
-
-              {/* TIPO */}
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-yellow-50 text-yellow-600 flex items-center justify-center shrink-0">
-                  <FileText size={18} />
-                </div>
-                <div>
-                  <p className="text-xs text-slate-400 font-medium uppercase tracking-wide">
-                    Tipo
-                  </p>
-                  <p className="text-slate-800 font-semibold mt-0.5 text-sm sm:text-base">
-                    {reunion.tipo}
-                  </p>
-                </div>
-              </div>
-
-              {/* QUORUM */}
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-green-50 text-green-600 flex items-center justify-center shrink-0">
-                  <Users size={18} />
-                </div>
-                <div>
-                  <p className="text-xs text-slate-400 font-medium uppercase tracking-wide">
-                    Quórum
-                  </p>
-                  <p className="text-slate-800 font-semibold mt-0.5 text-sm sm:text-base">
-                    {reunion.quorum || "—"}
-                  </p>
-                </div>
-              </div>
-
-              {/* ESTADO */}
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-orange-50 text-orange-500 flex items-center justify-center shrink-0">
-                  <Tag size={18} />
-                </div>
-                <div>
-                  <p className="text-xs text-slate-400 font-medium uppercase tracking-wide">
-                    Estado
-                  </p>
-                  <p className="text-slate-800 font-semibold mt-0.5 text-sm sm:text-base">
-                    {reunion.estado || "—"}
-                  </p>
-                </div>
-              </div>
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Orden del Dia */}
+        <div className="lg:col-span-6 bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
+          <div className="px-5 py-3.5 bg-[#0a2558] text-white flex items-center justify-between">
+            <h2 className="text-sm font-bold m-0">Orden del Día ({reunion.temas?.length || 0} temas)</h2>
+            <Link to="/Votacion" className="text-xs text-sky-200 hover:text-white flex items-center gap-1 no-underline">
+              <CheckSquare className="w-3.5 h-3.5" /> Ir a Votar
+            </Link>
           </div>
-        </div>
-
-        {/* TEMAS */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 mb-6">
-          <div className="flex items-center gap-2 mb-5">
-            <div
-              className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
-              style={{ background: "#e8edf5", color: "#1a3a6b" }}
-            >
-              <ClipboardList size={16} />
-            </div>
-            <h2 className="text-base font-bold text-slate-800">
-              Temas del temario
-            </h2>
-          </div>
-
-          {temas.length === 0 ? (
-            <p className="text-slate-400 text-sm">
-              No hay temas asignados a esta reunión.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {temas.map((tema, index) => (
-                <div
-                  key={tema._id || tema || index}
-                  className="flex items-start gap-3 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3"
-                >
-                  <span
-                    className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white mt-0.5"
-                    style={{ background: "#1a3a6b" }}
-                  >
-                    {index + 1}
+          <div className="divide-y divide-blue-50">
+            {(reunion.temas || []).length === 0 ? (
+              <p className="p-5 text-sm text-slate-500 m-0">Sin temas en el temario. Usá "Armar ODD" para incorporar expedientes Con Despacho.</p>
+            ) : (
+              reunion.temas.map((t) => (
+                <div key={t.ID_Tema} className="p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-[#0a2558] m-0">
+                      {t.orden}. {t.descripcion}
+                    </p>
+                    <p className="text-xs text-slate-500 m-0 capitalize">
+                      Categoría: {t.categoria} · Despacho: {t.despacho} {t.resultadoVotacion ? `· Resultado: ${t.resultadoVotacion}` : ""}
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-[#154696]">
+                    {t.estado}
                   </span>
-                  <p className="text-slate-700 text-sm leading-relaxed break-words flex-1">
-                    {typeof tema === "object" ? tema.descripcion : tema}
-                  </p>
                 </div>
-              ))}
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Toma de asistencia + Comparativa */}
+        <div className="lg:col-span-6 space-y-5">
+          <div className="bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
+            <div className="px-5 py-3.5 bg-[#154696] text-white flex items-center justify-between">
+              <h2 className="text-sm font-bold m-0">Asistencia de Consejeros</h2>
+              <span className="text-xs text-sky-200">
+                Presentes: {reunion.quorumPresente ?? 0} / Req: {reunion.quorumRequerido ?? 0}
+              </span>
+            </div>
+            <div className="divide-y divide-blue-50 max-h-96 overflow-y-auto">
+              {consejeros
+                .filter((c) => c.estado !== "Baja")
+                .map((c) => {
+                  const est = mapaAsist[c.ID_Consejero];
+                  return (
+                    <div key={c.ID_Consejero} className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div>
+                        <p className="font-semibold text-[#0a2558] m-0">{c.nombreCompleto}</p>
+                        <p className="text-slate-500 m-0 capitalize">{c.claustro} · {c.estado}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {est && (
+                          <span className="px-2 py-0.5 rounded-full bg-blue-100 text-[#0a2558] font-semibold capitalize">
+                            {est}
+                          </span>
+                        )}
+                        {puedeGestionar && !cerrada && (
+                          <>
+                            <button
+                              onClick={() => registrarAsistencia(c.ID_Consejero, "presente")}
+                              className="p-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-[#0a2558]"
+                              title="Marcar Presente"
+                            >
+                              <UserCheck className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => registrarAsistencia(c.ID_Consejero, "ausente")}
+                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                              title="Marcar Ausente"
+                            >
+                              <UserX className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+
+          {comparativa && (
+            <div className="bg-white rounded-2xl border border-blue-100 p-4 text-xs">
+              <p className="font-bold text-[#0a2558] m-0 mb-1">Comparativa Convocados vs Presentes (RF-REU-07)</p>
+              <p className="text-slate-600 m-0">
+                Convocados: <strong>{comparativa.total_convocados}</strong> · Presentes:{" "}
+                <strong>{comparativa.total_presentes}</strong> · Ausentes: <strong>{comparativa.total_ausentes}</strong>
+              </p>
             </div>
           )}
         </div>
-
-        {/* BOTONES FOOTER */}
-        <div className="flex flex-col sm:flex-row justify-end gap-3">
-          <button
-            onClick={() => navigate("/Reunion")}
-            className="px-5 py-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 transition text-sm font-medium"
-          >
-            Volver al listado
-          </button>
-          <button
-            onClick={() => navigate(`/EditarReunion/${id}`)}
-            className="px-5 py-3 rounded-xl text-white transition text-sm font-semibold"
-            style={{ background: "#1a3a6b" }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = "#15305a")}
-            onMouseLeave={(e) => (e.currentTarget.style.background = "#1a3a6b")}
-          >
-            Editar reunión
-          </button>
-        </div>
-      </main>
-    </div>
+      </div>
+    </LayoutAdmin>
   );
-};
-
-export default VerReunion;
+}
