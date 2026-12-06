@@ -71,6 +71,10 @@ export default function PaginaPrincipal() {
     try {
       setLoadingLogin(true);
       const res = await api.post("/auth/login", { mail: mail.trim(), password });
+      if (!res.data?.token) {
+        setLoginError("El servidor no devolvió un token JWT válido. Reiniciá el backend actualizado.");
+        return;
+      }
       if (recordar) {
         localStorage.setItem("utn_remember_mail", mail.trim());
       } else {
