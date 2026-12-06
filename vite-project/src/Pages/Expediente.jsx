@@ -1,574 +1,286 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-
-import axios from "axios";
-
-import { Search, ChevronDown, Bell, Plus } from "lucide-react";
-
-import NavbarHorizontalAdmin from "../components/NavbarHorizontalAdmin";
-
-import jsPDF from "jspdf";
-
-import { Download } from "lucide-react";
+import { Link } from "react-router-dom";
+import {
+  FolderPlus,
+  Search,
+  GitBranch,
+  Upload,
+  CloudUpload,
+  RotateCcw,
+  Trash2,
+  Edit,
+  FileDown,
+} from "lucide-react";
+import LayoutAdmin from "../Components/LayoutAdmin";
+import api, { descargarArchivo, getErrorMessage } from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
 export default function Expediente() {
-  const navigate = useNavigate();
-
-  // EXPEDIENTES DESDE MONGODB
+  const { puedeGestionar } = useAuth();
   const [expedientes, setExpedientes] = useState([]);
+  const [q, setQ] = useState("");
+  const [estadoFiltro, setEstadoFiltro] = useState("");
+  const [categoriaFiltro, setCategoriaFiltro] = useState("");
+  const [mensaje, setMensaje] = useState("");
+  const [modalReingreso, setModalReingreso] = useState(null);
+  const [motivoReingreso, setMotivoReingreso] = useState("");
+  const [archivoModal, setArchivoModal] = useState(null);
+  const [fileToUpload, setFileToUpload] = useState(null);
 
-  // FILTROS
-  const [estadoSeleccionado, setEstadoSeleccionado] =
-    useState("Todos los estados");
-
-  const [categoriaSeleccionada, setCategoriaSeleccionada] = useState(
-    "Todas las categorías",
-  );
-
-  const [openEstado, setOpenEstado] = useState(false);
-
-  const [openCategoria, setOpenCategoria] = useState(false);
-
-  const [busqueda, setBusqueda] = useState("");
-
-  const estados = [
-    "Todos los estados",
-    "Ingresado",
-    "Comisión",
-    "Despacho",
-    "Aprobado",
-    "Rechazado",
-  ];
-
-  const categorias = ["Todas las categorías", "Docentes", "Alumnos", "Otros"];
-
-  // OBTENER EXPEDIENTES
-  const obtenerExpedientes = async () => {
+  const cargar = async () => {
     try {
-      const response = await axios.get("http://127.0.0.1:5000/api/expedientes");
-
-      setExpedientes(response.data);
-    } catch (error) {
-      console.error(error);
-
-      alert("Error al obtener expedientes");
+      const res = await api.get("/expedientes", {
+        params: {
+          q: q || undefined,
+          estado: estadoFiltro || undefined,
+          categoria: categoriaFiltro || undefined,
+        },
+      });
+      setExpedientes(res.data || []);
+    } catch (err) {
+      setMensaje(getErrorMessage(err));
     }
   };
 
-  // ELIMINAR
-  const eliminarExpediente = async (id) => {
-    try {
-      const confirmar = window.confirm("¿Deseas eliminar este expediente?");
-
-      if (!confirmar) return;
-
-      await axios.delete(`http://127.0.0.1:5000/api/expedientes/${id}`);
-
-      alert("Expediente eliminado");
-
-      obtenerExpedientes();
-    } catch (error) {
-      console.error(error);
-
-      alert("Error al eliminar expediente");
-    }
-  };
-
-  // GENERAR PDF
-  const generarPDF = (exp) => {
-    const doc = new jsPDF();
-
-    let y = 20;
-    const margen = 20;
-
-    // TÍTULO
-    doc.setFont("times", "bold");
-    doc.setFontSize(18);
-    doc.text("EXPEDIENTE", 105, y, { align: "center" });
-
-    y += 10;
-
-    doc.line(20, y, 190, y);
-
-    y += 15;
-
-    // DATOS GENERALES
-    doc.setFont("times", "normal");
-    doc.setFontSize(12);
-
-    doc.text(`Número: ${exp.numero || "-"}`, margen, y);
-    y += 10;
-
-    doc.text(`Fecha de creación: ${exp.fecha_creacion || "-"}`, margen, y);
-    y += 10;
-
-    doc.text(`Fecha de ingreso: ${exp.fecha_ingreso || "-"}`, margen, y);
-    y += 10;
-
-    doc.text(`Categoría: ${exp.categoria || "-"}`, margen, y);
-    y += 10;
-
-    doc.text(`Tipo de trámite: ${exp.tipo_tramite || "-"}`, margen, y);
-    y += 10;
-
-    doc.text(`Solicitante: ${exp.solicitante || "-"}`, margen, y);
-    y += 10;
-
-    doc.text(`DNI / Legajo: ${exp.dni_legajo || "-"}`, margen, y);
-    y += 10;
-
-    doc.text(`Comisión: ${exp.comision || "Sin asignar"}`, margen, y);
-    y += 10;
-
-    doc.text(`Estado: ${exp.estado || "-"}`, margen, y);
-
-    y += 20;
-
-    // DESCRIPCIÓN
-    doc.setFont("times", "bold");
-    doc.text("Descripción:", margen, y);
-
-    y += 8;
-
-    doc.setFont("times", "normal");
-
-    const descripcion = doc.splitTextToSize(
-      exp.descripcion || "Sin descripción",
-      170,
-    );
-
-    doc.text(descripcion, margen, y);
-
-    y += descripcion.length * 7 + 20;
-
-    // FIRMA
-    doc.line(20, y, 190, y);
-
-    y += 20;
-
-    doc.text("Firma Responsable", 70, y);
-
-    y += 5;
-
-    doc.line(40, y, 100, y);
-
-    // FOOTER
-    doc.setFontSize(10);
-
-    doc.text("Consejo Departamental - Ingeniería en Sistemas", 105, 285, {
-      align: "center",
-    });
-
-    doc.save(`Expediente_${exp.numero}.pdf`);
-  };
-
-  // CARGAR AL INICIAR
   useEffect(() => {
-    obtenerExpedientes();
-  }, []);
+    cargar();
+  }, [estadoFiltro, categoriaFiltro]);
 
-  // COLOR ESTADO
-  const obtenerColorEstado = (estado) => {
-    switch (estado) {
-      case "Despacho":
-        return "bg-yellow-100 text-yellow-800";
-
-      case "Comisión":
-        return "bg-purple-100 text-purple-700";
-
-      case "Ingresado":
-        return "bg-blue-100 text-blue-700";
-
-      case "Aprobado":
-        return "bg-green-100 text-green-700";
-
-      case "Rechazado":
-        return "bg-red-100 text-red-700";
-
-      default:
-        return "bg-gray-100 text-gray-700";
+  const handleReingresar = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post(`/expedientes/${modalReingreso.ID_Expediente}/reingresar`, {
+        motivo: motivoReingreso || "Reingreso con nueva documentación",
+      });
+      setModalReingreso(null);
+      setMotivoReingreso("");
+      setMensaje("Expediente reingresado correctamente.");
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
     }
   };
 
-  // FILTROS
-  const expedientesFiltrados = expedientes.filter((exp) => {
-    const coincideBusqueda =
-      exp.numero?.toLowerCase().includes(busqueda.toLowerCase()) ||
-      exp.descripcion?.toLowerCase().includes(busqueda.toLowerCase());
+  const handleSubirAdjunto = async (e) => {
+    e.preventDefault();
+    if (!fileToUpload) return;
+    try {
+      const fd = new FormData();
+      fd.append("file", fileToUpload);
+      fd.append("tipo", "inicial");
+      await api.post(`/expedientes/${archivoModal.ID_Expediente}/adjuntos`, fd);
+      setArchivoModal(null);
+      setFileToUpload(null);
+      setMensaje("Archivo adjuntado correctamente.");
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
 
-    const coincideEstado =
-      estadoSeleccionado === "Todos los estados" ||
-      exp.estado === estadoSeleccionado;
+  const handleSubirDrive = async (id) => {
+    try {
+      const res = await api.post(`/expedientes/${id}/drive`);
+      setMensaje(res.data?.driveUrl ? `Subido a Drive: ${res.data.driveUrl}` : "Ficha PDF guardada en almacenamiento local (Drive sin autenticar).");
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
 
-    const coincideCategoria =
-      categoriaSeleccionada === "Todas las categorías" ||
-      exp.categoria === categoriaSeleccionada;
-
-    return coincideBusqueda && coincideEstado && coincideCategoria;
-  });
+  const handleEliminar = async (id) => {
+    if (!window.confirm("¿Seguro que querés eliminar este expediente?")) return;
+    try {
+      await api.delete(`/expedientes/${id}`);
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-[#f0f4f8] pt-16">
-      <NavbarHorizontalAdmin user={{ role: "admin" }} />
+    <LayoutAdmin
+      title="Gestión de Expedientes"
+      subtitle="Registro, derivación a comisiones, adjuntos digitales, reingreso y trazabilidad completa"
+      actions={
+        puedeGestionar && (
+          <Link
+            to="/NuevoExpediente"
+            className="px-4 py-2 rounded-xl bg-[#154696] hover:bg-[#1d63dc] text-white text-xs font-semibold no-underline flex items-center gap-1.5"
+          >
+            <FolderPlus className="w-4 h-4" /> Nuevo Expediente
+          </Link>
+        )
+      }
+    >
+      {mensaje && <div className="mb-4 p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs font-semibold text-[#0a2558]">{mensaje}</div>}
 
-      <main
-        className="
-      max-w-screen-xl
-      mx-auto
-      px-4
-      sm:px-6
-      lg:px-8
-      py-6
-    "
-      >
-        {/* Header */}
-        <div
-          className="
-            flex
-            flex-col
-            lg:flex-row
-            lg:items-center
-            justify-between
-            gap-4
-            mb-8
-          "
-        >
-          <div>
-            <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-2">
-              Expedientes
-            </h1>
-
-            <p className="text-gray-500">
-              Gestión y seguimiento de expedientes
-            </p>
-          </div>
-
-          <div className="flex items-center gap-6 flex-wrap">
-            <button className="relative text-gray-700 hover:text-black transition">
-              <Bell size={22} />
-
-              <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-red-500" />
-            </button>
-
-            <button
-              onClick={() => navigate("/NuevoExpediente")}
-              className="
-                bg-blue-900
-                hover:bg-blue-800
-                transition
-                text-white
-                px-5
-                py-3
-                rounded-xl
-                font-medium
-                flex
-                items-center
-                gap-2
-                shadow  
-                "
-            >
-              Nuevo expediente
-              <Plus size={18} />
-            </button>
-          </div>
+      {/* Filtros */}
+      <div className="bg-white rounded-2xl border border-blue-100 p-4 mb-5 flex flex-wrap gap-3 items-center">
+        <div className="flex items-center gap-2 border border-slate-300 rounded-xl px-3 py-2 flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-slate-400" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && cargar()}
+            placeholder="Buscar por número, descripción, solicitante o DNI..."
+            className="outline-none text-sm w-full"
+          />
         </div>
+        <select value={estadoFiltro} onChange={(e) => setEstadoFiltro(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+          <option value="">Todos los estados</option>
+          <option value="Ingresado">Ingresado</option>
+          <option value="En Comisión">En Comisión</option>
+          <option value="Con Despacho">Con Despacho</option>
+          <option value="Aprobado">Aprobado</option>
+          <option value="Rechazado">Rechazado</option>
+          <option value="Resuelto">Resuelto</option>
+        </select>
+        <select value={categoriaFiltro} onChange={(e) => setCategoriaFiltro(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+          <option value="">Todas las categorías</option>
+          <option value="docente">Docente</option>
+          <option value="estudiante">Estudiante</option>
+          <option value="otros">Otros</option>
+        </select>
+        <button onClick={cargar} className="px-4 py-2 rounded-xl bg-[#0a2558] text-white text-xs font-semibold">
+          Buscar
+        </button>
+      </div>
 
-        {/* FILTROS */}
-        <div
-          className="
-              bg-white
-              rounded-3xl
-              border
-              border-gray-200
-              shadow-sm
-              p-4
-              md:p-6
-              mb-8
-            "
-        >
-          <div className="flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between">
-            {/* BUSCAR */}
-            <div className="relative flex-1 min-w-[250px]">
-              <Search
-                size={18}
-                className="
-                  absolute
-                  left-4
-                  top-1/2
-                  -translate-y-1/2
-                  text-gray-400
-                "
-              />
-
-              <input
-                type="text"
-                placeholder="Buscar expediente..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                className="
-                  w-full
-                  rounded-xl
-                  border
-                  border-gray-200
-                  bg-gray-50
-                  py-3
-                  pl-11
-                  pr-4
-                  outline-none
-                  focus:ring-2
-                  focus:ring-blue-200
-                "
-              />
-            </div>
-
-            {/* DROPDOWNS */}
-            <div
-              className="
-                flex
-                flex-col
-                sm:flex-row
-                gap-4
-                w-full
-                lg:w-auto
-              "
-            >
-              {/* ESTADO */}
-              <div className="relative">
-                <button
-                  onClick={() => {
-                    setOpenEstado(!openEstado);
-                    setOpenCategoria(false);
-                  }}
-                  className="
-                    flex
-                    items-center
-                    gap-2
-                    rounded-xl
-                    border
-                    border-gray-200
-                    bg-white
-                    px-4
-                    py-3
-                    text-sm
-                    w-full sm:min-w-[190px]
-                    justify-between
-                  "
-                >
-                  {estadoSeleccionado}
-
-                  <ChevronDown size={16} />
-                </button>
-
-                {openEstado && (
-                  <div
-                    className="
-                    absolute
-                    top-full
-                    left-0
-                    mt-2
-                    w-full
-                    rounded-xl
-                    border
-                    border-gray-200
-                    bg-white
-                    shadow-lg
-                    overflow-hidden
-                    z-50
-                  "
-                  >
-                    {estados.map((estado) => (
-                      <button
-                        key={estado}
-                        onClick={() => {
-                          setEstadoSeleccionado(estado);
-                          setOpenEstado(false);
-                        }}
-                        className={`
-                          w-full
-                          text-left
-                          px-4
-                          py-3
-                          text-sm
-                          hover:bg-blue-600
-                          hover:text-white
-                          transition
-                          ${
-                            estadoSeleccionado === estado
-                              ? "bg-blue-600 text-white"
-                              : ""
-                          }
-                        `}
-                      >
-                        {estado}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* CATEGORIA */}
-              <div className="relative">
-                <button
-                  onClick={() => {
-                    setOpenCategoria(!openCategoria);
-                    setOpenEstado(false);
-                  }}
-                  className="
-                    flex
-                    items-center
-                    gap-2
-                    rounded-xl
-                    border
-                    border-gray-200
-                    bg-white
-                    px-4
-                    py-3
-                    text-sm
-                    w-full sm:min-w-[190px]
-                    justify-between
-                  "
-                >
-                  {categoriaSeleccionada}
-
-                  <ChevronDown size={16} />
-                </button>
-
-                {openCategoria && (
-                  <div
-                    className="
-                    absolute
-                    top-full
-                    left-0
-                    mt-2
-                    w-full
-                    rounded-xl
-                    border
-                    border-gray-200
-                    bg-white
-                    shadow-lg
-                    overflow-hidden
-                    z-50
-                  "
-                  >
-                    {categorias.map((categoria) => (
-                      <button
-                        key={categoria}
-                        onClick={() => {
-                          setCategoriaSeleccionada(categoria);
-                          setOpenCategoria(false);
-                        }}
-                        className={`
-                          w-full
-                          text-left
-                          px-4
-                          py-3
-                          text-sm
-                          hover:bg-blue-600
-                          hover:text-white
-                          transition
-                          ${
-                            categoriaSeleccionada === categoria
-                              ? "bg-blue-600 text-white"
-                              : ""
-                          }
-                        `}
-                      >
-                        {categoria}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* TABLA */}
-        <div className="bg-white rounded-3xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <div className="min-w-[1100px]">
-              {/* HEADER */}
-              <div className="grid grid-cols-[140px_120px_130px_130px_150px_130px_120px_120px_1fr] gap-3 px-6 py-5 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase">
-                <div>N° Expediente</div>
-                <div>Categoría</div>
-                <div>Fecha Creación</div>
-                <div>Fecha Ingreso</div>
-                <div>Tipo de Trámite</div>
-                <div>Solicitante</div>
-                <div>DNI / Legajo</div>
-                <div>Estado</div>
-                <div>Acciones</div>
-              </div>
-
-              {/* FILAS */}
-              {expedientesFiltrados.map((exp) => (
-                <div
-                  key={exp._id}
-                  className="grid grid-cols-[140px_120px_130px_130px_150px_130px_120px_120px_1fr] gap-3 px-6 py-5 items-center border-b border-gray-100 hover:bg-gray-50 transition"
-                >
-                  <div className="font-semibold text-gray-800 text-sm truncate">
-                    {exp.numero}
-                  </div>
-
-                  <div>
-                    <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700 whitespace-nowrap">
-                      {exp.categoria}
+      <div className="bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-[#0a2558] text-white text-xs uppercase">
+              <tr>
+                <th className="px-4 py-3">N° Expediente</th>
+                <th className="px-4 py-3">Descripción / Trámite</th>
+                <th className="px-4 py-3">Solicitante</th>
+                <th className="px-4 py-3">Comisión</th>
+                <th className="px-4 py-3">Estado</th>
+                <th className="px-4 py-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-blue-50">
+              {expedientes.map((e) => (
+                <tr key={e.ID_Expediente} className="hover:bg-blue-50/40">
+                  <td className="px-4 py-3 font-bold text-[#154696]">
+                    {e.numeroExpediente || `#${e.ID_Expediente}`}
+                    <span className="block text-[11px] font-normal text-slate-500 capitalize">
+                      {e.categoria} · {e.fechaCreacion || "-"}
                     </span>
-                  </div>
-
-                  <div className="text-gray-600 text-sm whitespace-nowrap">
-                    {exp.fecha_creacion}
-                  </div>
-
-                  <div className="text-gray-600 text-sm whitespace-nowrap">
-                    {exp.fecha_ingreso}
-                  </div>
-
-                  <div className="text-gray-700 text-sm truncate">
-                    {exp.tipo_tramite}
-                  </div>
-
-                  <div className="text-gray-700 text-sm truncate">
-                    {exp.solicitante}
-                  </div>
-
-                  <div className="text-gray-700 text-sm">{exp.dni_legajo}</div>
-
-                  <div>
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${obtenerColorEstado(exp.estado)}`}
-                    >
-                      {exp.estado}
+                  </td>
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-[#0a2558] m-0">{e.descripcion}</p>
+                    {e.tipoTramite && <p className="text-xs text-slate-500 m-0">{e.tipoTramite}</p>}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    {e.solicitante || e.responsable || "-"}
+                    {e.dniLegajo && <span className="block text-slate-400">DNI/Leg: {e.dniLegajo}</span>}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-600">{e.comision_nombre || "Sin asignar"}</td>
+                  <td className="px-4 py-3">
+                    <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-[#0a2558]">
+                      {e.estado}
                     </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => navigate(`/EditarExpediente/${exp._id}`)}
-                      className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+                  </td>
+                  <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                    <Link
+                      to={`/Trazabilidad?exp=${e.ID_Expediente}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#154696] hover:bg-blue-100 text-xs font-semibold no-underline"
+                      title="Ver trazabilidad"
                     >
-                      Editar
-                    </button>
+                      <GitBranch className="w-3.5 h-3.5" /> Trazabilidad
+                    </Link>
                     <button
-                      onClick={() => generarPDF(exp)}
-                      className="flex items-center gap-1 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs font-semibold text-green-700 hover:bg-green-100 whitespace-nowrap"
+                      onClick={() => descargarArchivo(`/expedientes/${e.ID_Expediente}/trazabilidad/exportar?formato=pdf`, `Expediente_${e.ID_Expediente}.pdf`)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                      title="Descargar PDF"
                     >
-                      <Download size={14} />
-                      PDF
+                      <FileDown className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      onClick={() => eliminarExpediente(exp._id)}
-                      className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 whitespace-nowrap"
-                    >
-                      Eliminar
-                    </button>
-                  </div>
-                </div>
+                    {puedeGestionar && (
+                      <>
+                        <button
+                          onClick={() => setArchivoModal(e)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 text-[#0a2558] hover:bg-sky-100 text-xs font-semibold"
+                          title="Adjuntar archivo"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleSubirDrive(e.ID_Expediente)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 text-[#154696] hover:bg-blue-100 text-xs font-semibold"
+                          title="Subir a Google Drive"
+                        >
+                          <CloudUpload className="w-3.5 h-3.5" />
+                        </button>
+                        {e.estado === "Rechazado" && (
+                          <button
+                            onClick={() => setModalReingreso(e)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1d63dc] text-white text-xs font-semibold"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Reingresar
+                          </button>
+                        )}
+                        <Link
+                          to={`/EditarExpediente/${e.ID_Expediente}`}
+                          className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold no-underline"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                        </Link>
+                        <button
+                          onClick={() => handleEliminar(e.ID_Expediente)}
+                          className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </td>
+                </tr>
               ))}
-            </div>
-          </div>
+            </tbody>
+          </table>
         </div>
-      </main>
-    </div>
+      </div>
+
+      {/* Modal Reingreso */}
+      {modalReingreso && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <form onSubmit={handleReingresar} className="bg-white rounded-2xl shadow-xl border border-blue-100 max-w-md w-full p-5 space-y-3">
+            <h3 className="text-sm font-bold text-[#0a2558] m-0">
+              Reingresar Expediente {modalReingreso.numeroExpediente}
+            </h3>
+            <textarea
+              rows={3}
+              placeholder="Informe / documentación anexa para el reingreso..."
+              value={motivoReingreso}
+              onChange={(e) => setMotivoReingreso(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setModalReingreso(null)} className="px-4 py-2 rounded-xl border text-xs">Cancelar</button>
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#154696] text-white text-xs font-semibold">Confirmar Reingreso</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal Adjunto */}
+      {archivoModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <form onSubmit={handleSubirAdjunto} className="bg-white rounded-2xl shadow-xl border border-blue-100 max-w-md w-full p-5 space-y-3">
+            <h3 className="text-sm font-bold text-[#0a2558] m-0">
+              Adjuntar Archivo a Expediente {archivoModal.numeroExpediente}
+            </h3>
+            <input type="file" onChange={(e) => setFileToUpload(e.target.files?.[0] || null)} className="w-full text-sm" />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setArchivoModal(null)} className="px-4 py-2 rounded-xl border text-xs">Cancelar</button>
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#154696] text-white text-xs font-semibold">Subir</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </LayoutAdmin>
   );
 }

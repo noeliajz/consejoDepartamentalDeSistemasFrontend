@@ -1,723 +1,336 @@
-// src/pages/Consejero.jsx
-
-import React, { useEffect, useState } from "react";
-
-import NavbarHorizontalAdmin from "../Components/NavbarHorizontalAdmin";
-
-import axios from "axios";
-
-import { useNavigate } from "react-router-dom";
-
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  Plus,
-  Search,
+  UserPlus,
+  CalendarPlus,
+  RefreshCw,
+  Award,
   Bell,
-  Users,
-  UserCheck,
-  AlertTriangle,
-  Mail,
-  Phone,
-  Download,
-  Trash2,
+  Search,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
+import LayoutAdmin from "../Components/LayoutAdmin";
+import api, { getErrorMessage } from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
-const API = "http://localhost:5000/api/consejeros";
-
-const Consejero = () => {
-  const navigate = useNavigate();
-
-  const user = {
-    role: "admin",
-  };
-
+export default function Consejero() {
+  const { puedeGestionar } = useAuth();
   const [consejeros, setConsejeros] = useState([]);
+  const [licencias, setLicencias] = useState([]);
+  const [q, setQ] = useState("");
+  const [claustro, setClaustro] = useState("");
+  const [estado, setEstado] = useState("");
+  const [mensaje, setMensaje] = useState("");
+  const [modalLicencia, setModalLicencia] = useState(null);
+  const [licForm, setLicForm] = useState({ fechaInicio: "", fechaFin: "", motivo: "" });
 
-  const [busqueda, setBusqueda] = useState("");
-
-  const [loading, setLoading] = useState(true);
-
-  // =========================
-  // OBTENER CONSEJEROS
-  // =========================
-  const obtenerConsejeros = async () => {
+  const cargar = async () => {
     try {
-      setLoading(true);
-
-      const response = await axios.get(API);
-
-      console.log(response.data);
-
-      if (Array.isArray(response.data)) {
-        setConsejeros(response.data);
-      } else {
-        setConsejeros([]);
-      }
-    } catch (error) {
-      console.error("Error al obtener consejeros:", error);
-
-      setConsejeros([]);
-    } finally {
-      setLoading(false);
+      const [rCons, rLic] = await Promise.all([
+        api.get("/consejeros", {
+          params: { q: q || undefined, claustro: claustro || undefined, estado: estado || undefined },
+        }),
+        api.get("/licencias"),
+      ]);
+      setConsejeros(rCons.data || []);
+      setLicencias(rLic.data || []);
+    } catch (err) {
+      setMensaje(getErrorMessage(err));
     }
   };
 
   useEffect(() => {
-    obtenerConsejeros();
-  }, []);
+    cargar();
+  }, [claustro, estado]);
 
-  // =========================
-  // ELIMINAR CONSEJERO
-  // =========================
-  const eliminarConsejero = async (id) => {
-    const confirmar = window.confirm("¿Desea eliminar este consejero?");
-
-    if (!confirmar) return;
-
+  const handleRecalcular = async (id) => {
     try {
-      await axios.delete(`${API}/${id}`);
-
-      obtenerConsejeros();
-
-      alert("Consejero eliminado correctamente");
-    } catch (error) {
-      console.error(error);
-
-      alert("Error al eliminar consejero");
+      const res = await api.post(`/consejeros/${id}/recalcular-faltas`);
+      const d = res.data;
+      setMensaje(
+        d.baja_automatica
+          ? `Se aplicó baja automática a ${d.nombre} (${d.faltasConsecutivas} consec. / ${d.faltasAlternadas} alt.). ${
+              d.suplente_activado ? `Suplente habilitado: ${d.suplente_activado.nombre}.` : ""
+            }`
+          : `Faltas recalculadas para ${d.nombre}: ${d.faltasConsecutivas} consecutivas, ${d.faltasAlternadas} alternadas.`
+      );
+      cargar();
+    } catch (err) {
+      setMensaje(getErrorMessage(err));
     }
   };
 
-  // =========================
-  // GENERAR PDF
-  // =========================
-  const generarPDF = (consejero) => {
-    window.print();
+  const handleCerrarMandato = async (c) => {
+    if (!window.confirm(`¿Cerrar el mandato de ${c.nombreCompleto}?`)) return;
+    try {
+      await api.post(`/consejeros/${c.ID_Consejero}/cerrar-mandato`, {});
+      setMensaje(`Mandato cerrado para ${c.nombreCompleto}.`);
+      cargar();
+    } catch (err) {
+      setMensaje(getErrorMessage(err));
+    }
   };
 
-  // =========================
-  // FILTRAR
-  // =========================
-  const consejerosFiltrados = consejeros.filter((c) =>
-    `
-      ${c.nombre || ""}
-      ${c.apellido || ""}
-      ${c.claustro || ""}
-      ${c.tipo || ""}
-      ${c.estado || ""}
-    `
-      .toLowerCase()
-      .includes(busqueda.toLowerCase()),
-  );
+  const handleGuardarLicencia = async (e) => {
+    e.preventDefault();
+    if (!licForm.fechaInicio || !licForm.fechaFin || !licForm.motivo.trim()) {
+      alert("Completá fecha de inicio, fecha de fin y motivo.");
+      return;
+    }
+    try {
+      await api.post("/licencias", {
+        ID_Consejero: modalLicencia.ID_Consejero,
+        ...licForm,
+      });
+      setModalLicencia(null);
+      setLicForm({ fechaInicio: "", fechaFin: "", motivo: "" });
+      setMensaje("Licencia registrada correctamente.");
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
 
-  // =========================
-  // CONTADORES
-  // =========================
-  const activos = consejeros.filter((c) => c.estado === "Activo").length;
-
-  const conLicencia = consejeros.filter(
-    (c) => c.estado === "Con licencia",
-  ).length;
-
-  // =========================
-  // ASISTENCIA PROMEDIO
-  // =========================
-  let totalAsistencias = 0;
-
-  let presentes = 0;
-
-  consejeros.forEach((c) => {
-    const alternas = c.faltas_alternas || 0;
-
-    const totalConsejero = alternas + 1;
-
-    totalAsistencias += totalConsejero;
-
-    presentes += totalConsejero - alternas;
-  });
-
-  const asistenciaPromedio =
-    totalAsistencias > 0
-      ? `${Math.round((presentes / totalAsistencias) * 100)}%`
-      : "0%";
+  const handleFinalizarLicencia = async (idLic) => {
+    try {
+      await api.post(`/licencias/${idLic}/finalizar`);
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
 
   return (
-    <div className="flex bg-slate-100 min-h-screen">
-      {/* Navbar */}
-      <NavbarHorizontalAdmin user={user} />
-
-      {/* Contenido */}
-      <main className="flex-1 ml-64 p-8">
-        {/* Header */}
-        <div
-          className="
-            bg-white
-            rounded-2xl
-            shadow-sm
-            border
-            border-slate-200
-            p-6
-            mb-8
-            flex
-            items-center
-            justify-between
-          "
-        >
-          <div>
-            <h1
-              className="
-                text-3xl
-                font-bold
-                text-slate-800
-              "
-            >
-              Gestión de Consejeros
-            </h1>
-
-            <p
-              className="
-                text-slate-500
-                mt-1
-              "
-            >
-              Administración y seguimiento de consejeros departamentales
-            </p>
-          </div>
-
-          <div
-            className="
-              flex
-              items-center
-              gap-4
-            "
+    <LayoutAdmin
+      title="Padrón de Consejeros y Licencias"
+      subtitle="Control reglamentario: baja automática con 3 faltas consecutivas o 5 alternadas en el año (RF-US-08)"
+      actions={
+        <>
+          <Link
+            to="/Constitucion"
+            className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#0a2558] text-xs font-semibold no-underline"
           >
-            <button
-              className="
-                flex
-                items-center
-                gap-2
-                px-5
-                py-3
-                rounded-xl
-                border
-                border-slate-300
-                text-slate-700
-                hover:bg-slate-100
-                transition
-              "
-            >
-              <Bell size={18} />
-              Notificar reunión
-            </button>
-
-            <button
-              onClick={() => navigate("/NuevoConsejero")}
-              className="
-                flex
-                items-center
-                gap-2
-                px-5
-                py-3
-                rounded-xl
-                bg-blue-700
-                hover:bg-blue-800
-                text-white
-                shadow-md
-                transition
-              "
-            >
-              <Plus size={18} />
-              Nuevo consejero
-            </button>
-          </div>
-        </div>
-
-        {/* ALERTA */}
-        <div
-          className="
-            mb-6
-            bg-red-50
-            border
-            border-red-200
-            text-red-700
-            rounded-2xl
-            p-4
-            flex
-            items-center
-            gap-3
-          "
-        >
-          <AlertTriangle size={20} />
-
-          <p
-            className="
-              text-sm
-              font-medium
-            "
+            Constitución (11 miembros)
+          </Link>
+          <Link
+            to="/Notificacion"
+            className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#0a2558] text-xs font-semibold no-underline flex items-center gap-1"
           >
-            Consejeros con múltiples ausencias consecutivas deben ser revisados.
-          </p>
+            <Bell className="w-3.5 h-3.5" /> Notificar
+          </Link>
+          {puedeGestionar && (
+            <Link
+              to="/NuevoConsejero"
+              className="px-4 py-2 rounded-xl bg-[#154696] hover:bg-[#1d63dc] text-white text-xs font-semibold no-underline flex items-center gap-1.5"
+            >
+              <UserPlus className="w-4 h-4" /> Nuevo Consejero
+            </Link>
+          )}
+        </>
+      }
+    >
+      {mensaje && (
+        <div className="mb-4 p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-xs font-semibold text-[#0a2558]">
+          {mensaje}
         </div>
+      )}
 
-        {/* Cards */}
-        <div
-          className="
-            grid
-            grid-cols-1
-            md:grid-cols-3
-            gap-6
-            mb-8
-          "
-        >
-          <CardResumen
-            titulo="Consejeros activos"
-            valor={activos}
-            icon={<Users size={24} />}
-          />
-
-          <CardResumen
-            titulo="Asistencia promedio"
-            valor={asistenciaPromedio}
-            icon={<UserCheck size={24} />}
-          />
-
-          <CardResumen
-            titulo="Con licencia"
-            valor={conLicencia}
-            icon={<AlertTriangle size={24} />}
+      {/* Filtros */}
+      <div className="bg-white rounded-2xl border border-blue-100 p-4 mb-5 flex flex-wrap gap-3 items-center">
+        <div className="flex items-center gap-2 border border-slate-300 rounded-xl px-3 py-2 flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-slate-400" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && cargar()}
+            placeholder="Buscar consejero por nombre o correo..."
+            className="outline-none text-sm w-full"
           />
         </div>
-
-        {/* Tabla */}
-        <div
-          className="
-            bg-white
-            rounded-2xl
-            shadow-sm
-            border
-            border-slate-200
-            p-6
-          "
+        <select
+          value={claustro}
+          onChange={(e) => setClaustro(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
         >
-          {/* Top */}
-          <div
-            className="
-              flex
-              items-center
-              justify-between
-              mb-6
-            "
-          >
-            <div>
-              <h2
-                className="
-                  text-xl
-                  font-semibold
-                  text-slate-800
-                "
-              >
-                Consejeros registrados
-              </h2>
+          <option value="">Todos los claustros</option>
+          <option value="docente">Docente</option>
+          <option value="estudiante">Estudiante</option>
+          <option value="graduado">Graduado</option>
+        </select>
+        <select
+          value={estado}
+          onChange={(e) => setEstado(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+        >
+          <option value="">Todos los estados</option>
+          <option value="activo">Activo</option>
+          <option value="con licencia">Con licencia</option>
+          <option value="baja">Baja</option>
+          <option value="inactivo">Inactivo</option>
+        </select>
+        <button onClick={cargar} className="px-4 py-2 rounded-xl bg-[#0a2558] text-white text-xs font-semibold">
+          Filtrar
+        </button>
+      </div>
 
-              <p
-                className="
-                  text-slate-500
-                  text-sm
-                  mt-1
-                "
-              >
-                Listado completo de consejeros y estado actual
-              </p>
-            </div>
-
-            <div className="relative">
-              <Search
-                size={18}
-                className="
-                  absolute
-                  left-3
-                  top-3
-                  text-slate-400
-                "
-              />
-
-              <input
-                type="text"
-                placeholder="Buscar consejero..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                className="
-                  pl-10
-                  pr-4
-                  py-2
-                  rounded-xl
-                  border
-                  border-slate-300
-                  focus:outline-none
-                  focus:ring-2
-                  focus:ring-blue-500
-                "
-              />
-            </div>
-          </div>
-
-          {/* Tabla */}
-          <div className="overflow-x-auto">
-            <table
-              className="
-                w-full
-                border-collapse
-              "
-            >
-              <thead>
-                <tr
-                  className="
-                    border-b
-                    border-slate-200
-                    text-slate-500
-                    text-sm
-                  "
-                >
-                  <th className="text-left py-4">Consejero</th>
-
-                  <th className="text-left py-4">Claustro</th>
-
-                  <th className="text-left py-4">Tipo</th>
-
-                  <th className="text-left py-4">Faltas</th>
-
-                  <th className="text-left py-4">Estado</th>
-
-                  <th className="text-left py-4">Acciones</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td
-                      colSpan="6"
-                      className="
-                        text-center
-                        py-10
-                        text-slate-500
-                      "
-                    >
-                      Cargando consejeros...
+      {/* Tabla Consejeros */}
+      <div className="bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden mb-6">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-[#0a2558] text-white text-xs uppercase">
+              <tr>
+                <th className="px-4 py-3">Consejero</th>
+                <th className="px-4 py-3">Claustro / Tipo</th>
+                <th className="px-4 py-3">Estado</th>
+                <th className="px-4 py-3">Faltas (Cons. / Alt.)</th>
+                <th className="px-4 py-3">Mandato</th>
+                {puedeGestionar && <th className="px-4 py-3 text-right">Acciones</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-blue-50">
+              {consejeros.map((c) => {
+                const alertaFalta = c.faltasConsecutivas >= 2 || c.faltasAlternas >= 4;
+                return (
+                  <tr key={c.ID_Consejero} className="hover:bg-blue-50/40">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-[#0a2558] m-0">{c.nombreCompleto}</p>
+                      <p className="text-xs text-slate-500 m-0">{c.mail} · {c.celular || "Sin cel."}</p>
                     </td>
-                  </tr>
-                ) : (
-                  <>
-                    {consejerosFiltrados.map((consejero) => (
-                      <tr
-                        key={consejero._id}
-                        className="
-                            border-b
-                            border-slate-100
-                            hover:bg-slate-50
-                            transition
-                          "
+                    <td className="px-4 py-3 capitalize">
+                      <span className="font-medium text-slate-700">{c.claustro}</span>{" "}
+                      <span className="text-xs px-2 py-0.5 rounded bg-blue-50 text-[#154696]">{c.tipo}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                          c.estado === "Activo"
+                            ? "bg-sky-100 text-[#0a2558]"
+                            : c.estado === "Con licencia"
+                            ? "bg-blue-100 text-[#154696]"
+                            : "bg-slate-200 text-slate-700"
+                        }`}
                       >
-                        {/* Nombre */}
-                        <td className="py-5">
-                          <div
-                            className="
-                                flex
-                                items-center
-                                gap-4
-                              "
+                        {c.estado}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`font-bold ${alertaFalta ? "text-[#154696]" : "text-slate-700"}`}>
+                        {c.faltasConsecutivas} / 3 consec. · {c.faltasAlternas} / 5 alt.
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">
+                      {c.fechaInicioMandato || "-"} → {c.fechaFinMandato || "Vigente"}
+                      {c.mandatoCerrado && " (Cerrado)"}
+                    </td>
+                    {puedeGestionar && (
+                      <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                        <button
+                          onClick={() => setModalLicencia(c)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#154696] hover:bg-blue-100 text-xs font-semibold"
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5" /> Licencia
+                        </button>
+                        <button
+                          onClick={() => handleRecalcular(c.ID_Consejero)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 text-[#0a2558] hover:bg-sky-100 text-xs font-semibold"
+                          title="Recalcular faltas y bajas automáticas"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" /> Evaluar
+                        </button>
+                        <Link
+                          to={`/EditarConsejero/${c.ID_Consejero}`}
+                          className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold no-underline"
+                        >
+                          Editar
+                        </Link>
+                        {!c.mandatoCerrado && (
+                          <button
+                            onClick={() => handleCerrarMandato(c)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0a2558] text-white text-xs font-semibold"
                           >
-                            <div
-                              className="
-                                  w-12
-                                  h-12
-                                  rounded-full
-                                  bg-blue-100
-                                  text-blue-700
-                                  flex
-                                  items-center
-                                  justify-center
-                                  font-bold
-                                "
-                            >
-                              {(consejero.nombre || "C")
-                                .charAt(0)
-                                .toUpperCase()}
-                            </div>
-
-                            <div>
-                              <h3
-                                className="
-                                    font-semibold
-                                    text-slate-800
-                                  "
-                              >
-                                {consejero.nombre} {consejero.apellido}
-                              </h3>
-
-                              <div
-                                className="
-                                    space-y-1
-                                    mt-1
-                                  "
-                              >
-                                <div
-                                  className="
-                                      flex
-                                      items-center
-                                      gap-2
-                                      text-sm
-                                      text-slate-600
-                                    "
-                                >
-                                  <Mail size={14} />
-
-                                  {consejero.mail || "Sin mail"}
-                                </div>
-
-                                <div
-                                  className="
-                                      flex
-                                      items-center
-                                      gap-2
-                                      text-sm
-                                      text-slate-600
-                                    "
-                                >
-                                  <Phone size={14} />
-
-                                  {consejero.celular || "Sin celular"}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Claustro */}
-                        <td
-                          className="
-                              py-5
-                              text-slate-600
-                            "
-                        >
-                          {consejero.claustro || "-"}
-                        </td>
-
-                        {/* Tipo */}
-                        <td
-                          className="
-                              py-5
-                              text-slate-700
-                              font-medium
-                            "
-                        >
-                          {consejero.tipo || "-"}
-                        </td>
-
-                        {/* Faltas */}
-                        <td
-                          className="
-                              py-5
-                              text-slate-700
-                            "
-                        >
-                          Alternas: {consejero.faltas_alternas}
-                          <br />
-                          Consecutivas: {consejero.faltas_consecutivas}
-                        </td>
-
-                        {/* Estado */}
-                        <td className="py-5">
-                          <EstadoBadge estado={consejero.estado || "Activo"} />
-                        </td>
-
-                        {/* Acciones */}
-                        <td className="py-5">
-                          <div
-                            className="
-                                flex
-                                items-center
-                                gap-3
-                                flex-wrap
-                              "
-                          >
-                            {/* EDITAR */}
-                            <button
-                              onClick={() =>
-                                navigate(`/EditarConsejero/${consejero._id}`)
-                              }
-                              className="
-                                  rounded-lg
-                                  border
-                                  border-yellow-200
-                                  bg-yellow-50
-                                  px-4
-                                  py-2
-                                  text-sm
-                                  font-semibold
-                                  text-yellow-700
-                                  hover:bg-yellow-100
-                                  transition
-                                "
-                            >
-                              Editar
-                            </button>
-
-                            {/* PDF */}
-                            <button
-                              onClick={() => generarPDF(consejero)}
-                              className="
-                                  flex
-                                  items-center
-                                  gap-2
-                                  rounded-lg
-                                  border
-                                  border-blue-200
-                                  bg-blue-50
-                                  px-4
-                                  py-2
-                                  text-sm
-                                  font-semibold
-                                  text-blue-700
-                                  hover:bg-blue-100
-                                  transition
-                                "
-                            >
-                              <Download size={16} />
-                              PDF
-                            </button>
-
-                            {/* ELIMINAR */}
-                            <button
-                              onClick={() => eliminarConsejero(consejero._id)}
-                              className="
-                                  flex
-                                  items-center
-                                  gap-2
-                                  rounded-lg
-                                  border
-                                  border-red-200
-                                  bg-red-50
-                                  px-4
-                                  py-2
-                                  text-sm
-                                  font-semibold
-                                  text-red-700
-                                  hover:bg-red-100
-                                  transition
-                                "
-                            >
-                              <Trash2 size={16} />
-                              Eliminar
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-
-                    {consejerosFiltrados.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan="6"
-                          className="
-                            text-center
-                            py-10
-                            text-slate-500
-                          "
-                        >
-                          No se encontraron consejeros
-                        </td>
-                      </tr>
+                            <Award className="w-3.5 h-3.5" /> Cerrar mandato
+                          </button>
+                        )}
+                      </td>
                     )}
-                  </>
-                )}
-              </tbody>
-            </table>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Licencias registradas */}
+      <div className="bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
+        <div className="px-5 py-3.5 bg-[#154696] text-white">
+          <h2 className="text-sm font-bold m-0">Historial de Licencias ({licencias.length})</h2>
+        </div>
+        <div className="divide-y divide-blue-50">
+          {licencias.length === 0 ? (
+            <p className="p-5 text-sm text-slate-500 m-0">No hay licencias registradas.</p>
+          ) : (
+            licencias.map((l) => (
+              <div key={l.ID_Licencia} className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+                <div>
+                  <p className="font-semibold text-[#0a2558] m-0">
+                    {l.nombre} {l.apellido} ({l.claustro})
+                  </p>
+                  <p className="text-xs text-slate-500 m-0">
+                    Desde {String(l.fechaInicio)} hasta {String(l.fechaFin)} — {l.motivo}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-[#0a2558]">
+                    {l.estado} {l.vigenteHoy ? "(Vigente hoy)" : ""}
+                  </span>
+                  {puedeGestionar && l.estado === "Activa" && (
+                    <button
+                      onClick={() => handleFinalizarLicencia(l.ID_Licencia)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
+                    >
+                      Finalizar
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Modal Licencia */}
+      {modalLicencia && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-blue-100 max-w-md w-full overflow-hidden">
+            <div className="bg-[#0a2558] text-white px-5 py-4 flex justify-between items-center">
+              <h3 className="text-sm font-bold m-0">Registrar Licencia — {modalLicencia.nombreCompleto}</h3>
+              <button onClick={() => setModalLicencia(null)}><XCircle className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleGuardarLicencia} className="p-5 space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Fecha Inicio *</label>
+                <input type="date" value={licForm.fechaInicio} onChange={(e) => setLicForm({ ...licForm, fechaInicio: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Fecha Fin *</label>
+                <input type="date" value={licForm.fechaFin} onChange={(e) => setLicForm({ ...licForm, fechaFin: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Motivo *</label>
+                <textarea rows={3} value={licForm.motivo} onChange={(e) => setLicForm({ ...licForm, motivo: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setModalLicencia(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Cancelar</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-[#154696] text-white text-xs font-semibold flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Guardar Licencia
+                </button>
+              </div>
+            </form>
           </div>
         </div>
-      </main>
-    </div>
+      )}
+    </LayoutAdmin>
   );
-};
-
-const CardResumen = ({ titulo, valor, icon }) => {
-  return (
-    <div
-      className="
-        bg-white
-        rounded-2xl
-        border
-        border-slate-200
-        shadow-sm
-        p-6
-        flex
-        items-center
-        justify-between
-        hover:shadow-md
-        transition
-      "
-    >
-      <div>
-        <p
-          className="
-            text-slate-500
-            text-sm
-          "
-        >
-          {titulo}
-        </p>
-
-        <h3
-          className="
-            text-3xl
-            font-bold
-            text-slate-800
-            mt-2
-          "
-        >
-          {valor}
-        </h3>
-      </div>
-
-      <div
-        className="
-          w-14
-          h-14
-          rounded-2xl
-          bg-blue-100
-          flex
-          items-center
-          justify-center
-          text-blue-700
-        "
-      >
-        {icon}
-      </div>
-    </div>
-  );
-};
-
-const EstadoBadge = ({ estado }) => {
-  const colores = {
-    Activo: "bg-green-100 text-green-700",
-
-    Baja: "bg-red-100 text-red-700",
-
-    "Con licencia": "bg-yellow-100 text-yellow-700",
-  };
-
-  return (
-    <span
-      className={`
-        px-3
-        py-1
-        rounded-full
-        text-sm
-        font-medium
-        ${colores[estado] || "bg-slate-100 text-slate-700"}
-      `}
-    >
-      {estado}
-    </span>
-  );
-};
-
-export default Consejero;
+}

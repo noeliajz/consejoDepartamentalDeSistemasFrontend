@@ -1,251 +1,101 @@
-// src/pages/NuevaDisposicion.jsx
-
-import React, { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import LayoutAdmin from "../Components/LayoutAdmin";
+import api, { getErrorMessage } from "../services/api";
 
-import NavbarHorizontalAdmin from "../Components/NavbarHorizontalAdmin";
-
-import {
-  Save,
-  ArrowLeft,
-  FileText,
-  CalendarDays,
-  ClipboardList,
-  CheckCircle,
-} from "lucide-react";
-
-const API = "http://localhost:5000/api/disposiciones";
-
-const NuevaDisposicion = () => {
+export default function NuevaDisposicion() {
   const navigate = useNavigate();
-
-  // Simulación usuario admin
-  const user = {
-    role: "admin",
-  };
-
-  const [formData, setFormData] = useState({
+  const [actas, setActas] = useState([]);
+  const [form, setForm] = useState({
+    tipo: "Consejo",
+    ID_Acta: "",
     numero: "",
-    tipo: "",
+    anio: new Date().getFullYear(),
+    fecha: new Date().toISOString().slice(0, 10),
+    resumen: "",
     descripcion: "",
-    fecha: "",
-    estado: "Pendiente",
+    estado: "Borrador",
   });
+  const [error, setError] = useState("");
 
-  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    api.get("/actas-reunion").then((r) => setActas(r.data || [])).catch(() => {});
+  }, []);
 
-  // Manejar cambios
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
-  };
-
-  // Guardar disposición
   const handleSubmit = async (e) => {
     e.preventDefault();
-
+    if (!form.descripcion.trim()) {
+      setError("La descripción es obligatoria.");
+      return;
+    }
     try {
-      setLoading(true);
-
-      await axios.post(API, formData);
-
-      alert("Disposición creada correctamente");
-
+      await api.post("/disposiciones", {
+        ...form,
+        ID_Acta: form.ID_Acta ? Number(form.ID_Acta) : null,
+        numero: form.numero ? Number(form.numero) : undefined,
+        anio: Number(form.anio),
+      });
       navigate("/Disposicion");
-    } catch (error) {
-      console.error("Error al crear disposición:", error);
-
-      alert("Error al guardar la disposición");
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      setError(getErrorMessage(err));
     }
   };
 
   return (
-    <div className="flex bg-slate-100 min-h-screen">
-      {/* Navbar */}
-      <NavbarHorizontalAdmin user={user} />
-
-      {/* Contenido */}
-      <main className="flex-1 ml-64 p-8">
-        {/* Header */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-8 flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-slate-800">
-              Nueva Disposición
-            </h1>
-
-            <p className="text-slate-500 mt-1">
-              Registrar una nueva disposición institucional
-            </p>
+    <LayoutAdmin title="Nueva Disposición" subtitle="Registro manual de disposición de Consejo o de Dirección">
+      <div className="bg-white rounded-2xl border border-blue-100 shadow-xs p-6 max-w-2xl">
+        {error && <div className="mb-4 p-3 rounded-xl bg-blue-50 border border-blue-300 text-xs text-[#0a2558]">{error}</div>}
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Tipo</label>
+              <select value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                <option value="Consejo">Consejo</option>
+                <option value="Direccion">Dirección</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Número (opcional)</label>
+              <input type="number" value={form.numero} onChange={(e) => setForm({ ...form, numero: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Año</label>
+              <input type="number" value={form.anio} onChange={(e) => setForm({ ...form, anio: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
           </div>
-
-          <button
-            onClick={() => navigate("/Disposicion")}
-            className="flex items-center gap-2 px-5 py-3 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 transition"
-          >
-            <ArrowLeft size={18} />
-            Volver
-          </button>
-        </div>
-
-        {/* Formulario */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
-          <form onSubmit={handleSubmit}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Número */}
-              <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-2">
-                  Número de disposición
-                </label>
-
-                <div className="relative">
-                  <FileText
-                    size={18}
-                    className="absolute left-3 top-3 text-slate-400"
-                  />
-
-                  <input
-                    type="text"
-                    name="numero"
-                    value={formData.numero}
-                    onChange={handleChange}
-                    placeholder="Ej: DISP-CD-001"
-                    required
-                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              {/* Tipo */}
-              <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-2">
-                  Tipo
-                </label>
-
-                <div className="relative">
-                  <ClipboardList
-                    size={18}
-                    className="absolute left-3 top-3 text-slate-400"
-                  />
-
-                  <select
-                    name="tipo"
-                    value={formData.tipo}
-                    onChange={handleChange}
-                    required
-                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Seleccione un tipo</option>
-
-                    <option value="Académica">Académica</option>
-
-                    <option value="De Consejo">De Consejo</option>
-
-                    <option value="De Dirección">De Dirección</option>
-
-                    <option value="Administrativa">Administrativa</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Fecha */}
-              <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-2">
-                  Fecha
-                </label>
-
-                <div className="relative">
-                  <CalendarDays
-                    size={18}
-                    className="absolute left-3 top-3 text-slate-400"
-                  />
-
-                  <input
-                    type="date"
-                    name="fecha"
-                    value={formData.fecha}
-                    onChange={handleChange}
-                    required
-                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              {/* Estado */}
-              <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-2">
-                  Estado
-                </label>
-
-                <div className="relative">
-                  <CheckCircle
-                    size={18}
-                    className="absolute left-3 top-3 text-slate-400"
-                  />
-
-                  <select
-                    name="estado"
-                    value={formData.estado}
-                    onChange={handleChange}
-                    required
-                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="Pendiente">Pendiente</option>
-
-                    <option value="Aprobada">Aprobada</option>
-
-                    <option value="En revisión">En revisión</option>
-                  </select>
-                </div>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Acta asociada (opcional para Dirección)</label>
+              <select value={form.ID_Acta} onChange={(e) => setForm({ ...form, ID_Acta: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                <option value="">Sin acta</option>
+                {actas.map((a) => (
+                  <option key={a.ID_Acta} value={a.ID_Acta}>Acta N° {a.numeroActa}</option>
+                ))}
+              </select>
             </div>
-
-            {/* Descripción */}
-            <div className="mt-6">
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                Descripción
-              </label>
-
-              <textarea
-                name="descripcion"
-                value={formData.descripcion}
-                onChange={handleChange}
-                rows="5"
-                placeholder="Ingrese una descripción..."
-                required
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-              />
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Estado</label>
+              <select value={form.estado} onChange={(e) => setForm({ ...form, estado: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                <option value="Borrador">Borrador</option>
+                <option value="Emitida">Emitida</option>
+                <option value="Vigente">Vigente</option>
+              </select>
             </div>
-
-            {/* Botones */}
-            <div className="flex justify-end gap-4 mt-8">
-              <button
-                type="button"
-                onClick={() => navigate("/disposicion")}
-                className="px-6 py-3 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 transition"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white shadow-md transition disabled:opacity-50"
-              >
-                <Save size={18} />
-
-                {loading ? "Guardando..." : "Guardar disposición"}
-              </button>
-            </div>
-          </form>
-        </div>
-      </main>
-    </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Resumen</label>
+            <input value={form.resumen} onChange={(e) => setForm({ ...form, resumen: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Texto dispositivo *</label>
+            <textarea rows={4} value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div className="flex gap-2">
+            <button type="submit" className="px-5 py-2.5 rounded-xl bg-[#154696] text-white text-sm font-semibold">Guardar Disposición</button>
+            <button type="button" onClick={() => navigate("/Disposicion")} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </LayoutAdmin>
   );
-};
-
-export default NuevaDisposicion;
+}

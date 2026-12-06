@@ -1,428 +1,270 @@
-// src/pages/Comision.jsx
+import { useEffect, useState } from "react";
+import { Scale, UserPlus, PlusCircle, FileCheck } from "lucide-react";
+import LayoutAdmin from "../Components/LayoutAdmin";
+import api, { getErrorMessage } from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
-import React, { useEffect, useState } from "react";
-
-import { useNavigate } from "react-router-dom";
-
-import axios from "axios";
-
-import NavbarHorizontalAdmin from "../components/NavbarHorizontalAdmin";
-
-import {
-  Bell,
-  Plus,
-  Users,
-  FileText,
-  ClipboardList,
-  CheckCircle,
-  XCircle,
-} from "lucide-react";
-
-const Comision = () => {
-  const navigate = useNavigate();
-
-  // STATES
+export default function Comision() {
+  const { puedeGestionar } = useAuth();
   const [comisiones, setComisiones] = useState([]);
+  const [consejeros, setConsejeros] = useState([]);
+  const [expedientes, setExpedientes] = useState([]);
+  const [selectedCom, setSelectedCom] = useState("");
+  const [nuevaCom, setNuevaCom] = useState({ nombre: "", descripcion: "" });
+  const [miembroForm, setMiembroForm] = useState({ ID_Consejero: "", esOyente: false });
+  const [dictForm, setDictForm] = useState({ ID_Expediente: "", resultado: "Favorable", descripcion: "" });
+  const [mensaje, setMensaje] = useState("");
 
-  const [usuarios, setUsuarios] = useState([]);
-
-  const [reuniones, setReuniones] = useState([]);
-
-  const [asistencias, setAsistencias] = useState([]);
-
-  const [loading, setLoading] = useState(true);
-
-  // REUNION SELECCIONADA
-  const [reunionSeleccionada, setReunionSeleccionada] = useState("");
-
-  // OBTENER DATOS
-  const obtenerDatos = async () => {
+  const cargar = async () => {
     try {
-      setLoading(true);
-
-      const [comisionesRes, usuariosRes, reunionesRes, asistenciasRes] =
-        await Promise.all([
-          axios.get("http://127.0.0.1:5000/api/comisiones"),
-          axios.get("http://127.0.0.1:5000/api/usuarios"),
-          axios.get("http://127.0.0.1:5000/api/reuniones"),
-          axios.get("http://127.0.0.1:5000/api/asistencias"),
-        ]);
-
-      setComisiones(comisionesRes.data);
-
-      setUsuarios(usuariosRes.data);
-
-      setReuniones(reunionesRes.data);
-
-      setAsistencias(asistenciasRes.data);
-
-      // seleccionar primera reunión
-      if (reunionesRes.data.length > 0) {
-        setReunionSeleccionada(reunionesRes.data[0]._id);
+      const [rC, rCons, rExp] = await Promise.all([
+        api.get("/comisiones"),
+        api.get("/consejeros"),
+        api.get("/expedientes"),
+      ]);
+      setComisiones(rC.data || []);
+      setConsejeros(rCons.data || []);
+      setExpedientes(rExp.data || []);
+      if (!selectedCom && rC.data?.length) {
+        setSelectedCom(String(rC.data[0].ID_Comision));
       }
-    } catch (error) {
-      console.error(error);
-
-      alert("Error al obtener datos");
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      setMensaje(getErrorMessage(err));
     }
   };
 
   useEffect(() => {
-    obtenerDatos();
+    cargar();
   }, []);
 
-  // GUARDAR ASISTENCIA
-  const guardarAsistencia = async (usuarioId, reunionId, estado) => {
-    if (!reunionId) {
-      alert("Selecciona una reunión");
+  const crearComision = async (e) => {
+    e.preventDefault();
+    if (!nuevaCom.nombre.trim()) return;
+    try {
+      await api.post("/comisiones", nuevaCom);
+      setNuevaCom({ nombre: "", descripcion: "" });
+      setMensaje("Comisión creada correctamente.");
+      cargar();
+    } catch (err) {
+      setMensaje(getErrorMessage(err));
+    }
+  };
 
+  const agregarParticipante = async (e) => {
+    e.preventDefault();
+    if (!selectedCom || !miembroForm.ID_Consejero) return;
+    try {
+      await api.post("/comision-consejeros", {
+        ID_Comision: Number(selectedCom),
+        ID_Consejero: Number(miembroForm.ID_Consejero),
+        esOyente: miembroForm.esOyente,
+        presente: true,
+      });
+      setMensaje("Participante / oyente agregado a la comisión.");
+      cargar();
+    } catch (err) {
+      setMensaje(getErrorMessage(err));
+    }
+  };
+
+  const emitirDictamen = async (e) => {
+    e.preventDefault();
+    if (!dictForm.ID_Expediente || !dictForm.descripcion.trim()) {
+      setMensaje("Seleccioná el expediente e ingresá la fundamentación del dictamen.");
       return;
     }
-
     try {
-      // VALIDAR SI YA EXISTE
-      const asistenciaExistente = asistencias.find(
-        (a) => a.usuarioId === usuarioId && a.reunionId === reunionId,
+      const res = await api.post("/dictamenes", {
+        ID_Expediente: Number(dictForm.ID_Expediente),
+        resultado: dictForm.resultado,
+        descripcion: dictForm.descripcion,
+      });
+      setDictForm({ ID_Expediente: "", resultado: "Favorable", descripcion: "" });
+      setMensaje(
+        res.data?.ID_Tema
+          ? `Dictamen emitido. Expediente pasó a 'Con Despacho' y se generó Tema #${res.data.ID_Tema} para el ODD.`
+          : "Dictamen emitido correctamente."
       );
-
-      // SI EXISTE -> UPDATE
-      if (asistenciaExistente) {
-        await axios.put(
-          `http://127.0.0.1:5000/api/asistencias/${asistenciaExistente._id}`,
-          {
-            estado,
-            fecha: new Date(),
-            licencia: "No",
-          },
-        );
-      } else {
-        // SI NO EXISTE -> CREATE
-        await axios.post("http://127.0.0.1:5000/api/asistencias", {
-          usuarioId,
-          reunionId,
-          estado,
-          fecha: new Date(),
-          licencia: "No",
-        });
-      }
-
-      obtenerDatos();
-    } catch (error) {
-      console.error(error);
-
-      alert("Error al guardar asistencia");
+      cargar();
+    } catch (err) {
+      setMensaje(getErrorMessage(err));
     }
   };
 
-  // CONTAR PRESENTES
-  const obtenerPresentes = (reunionId) => {
-    return asistencias.filter(
-      (a) => a.reunionId === reunionId && a.estado === "Presente",
-    ).length;
-  };
-
-  // TOTAL USUARIOS
-  const totalUsuarios = usuarios.length;
+  const comActual = comisiones.find((c) => String(c.ID_Comision) === String(selectedCom));
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      {/* SIDEBAR */}
-      <NavbarHorizontalAdmin user={{ role: "admin" }} />
+    <LayoutAdmin
+      title="Comisiones, Miembros, Oyentes y Dictámenes"
+      subtitle="Gestión de comisiones internas, participantes/oyentes y emisión de dictámenes hacia el Orden del Día"
+    >
+      {mensaje && <div className="mb-4 p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs font-semibold text-[#0a2558]">{mensaje}</div>}
 
-      {/* MAIN */}
-      <main className="ml-64 p-8">
-        {/* HEADER */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-6 py-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-3xl font-bold text-slate-800">Comisiones</h1>
-
-            <p className="text-slate-500 mt-1">
-              Gestión de asistencia y seguimiento de reuniones
-            </p>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 space-y-5">
+          <div className="bg-white rounded-2xl border border-blue-100 p-4 flex flex-wrap gap-2 items-center">
+            <span className="text-xs font-bold text-[#0a2558]">Comisión activa:</span>
+            {comisiones.map((c) => (
+              <button
+                key={c.ID_Comision}
+                onClick={() => setSelectedCom(String(c.ID_Comision))}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                  String(c.ID_Comision) === String(selectedCom)
+                    ? "bg-[#154696] text-white"
+                    : "bg-blue-50 text-[#0a2558] hover:bg-blue-100"
+                }`}
+              >
+                {c.nombre}
+              </button>
+            ))}
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            <button className="flex items-center gap-2 border border-slate-300 px-4 py-2 rounded-xl hover:bg-slate-100 transition">
-              <Bell size={18} />
-              Notificar reunión
-            </button>
-
-            <button className="flex items-center gap-2 bg-blue-700 text-white px-4 py-2 rounded-xl hover:bg-blue-800 transition">
-              <Plus size={18} />
-              Nueva asignación
-            </button>
-          </div>
-        </div>
-
-        {/* STATS */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
-          {/* COMISIONES */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-slate-500 text-sm">Comisiones activas</p>
-
-                <h2 className="text-3xl font-bold text-slate-800 mt-2">
-                  {comisiones.length}
-                </h2>
-
-                <p className="text-sm text-slate-400 mt-2">Registradas</p>
+          {comActual && (
+            <div className="bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
+              <div className="px-5 py-3.5 bg-[#0a2558] text-white flex items-center justify-between">
+                <span className="text-sm font-bold flex items-center gap-2">
+                  <Scale className="w-4 h-4 text-sky-300" /> {comActual.nombre}
+                </span>
+                <span className="text-xs text-sky-200">{comActual.descripcion}</span>
               </div>
-
-              <div className="w-12 h-12 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
-                <Users size={24} />
-              </div>
-            </div>
-          </div>
-
-          {/* USUARIOS */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-slate-500 text-sm">Integrantes</p>
-
-                <h2 className="text-3xl font-bold text-slate-800 mt-2">
-                  {usuarios.length}
-                </h2>
-
-                <p className="text-sm text-slate-400 mt-2">
-                  Usuarios registrados
-                </p>
-              </div>
-
-              <div className="w-12 h-12 rounded-xl bg-green-100 text-green-700 flex items-center justify-center">
-                <ClipboardList size={24} />
-              </div>
-            </div>
-          </div>
-
-          {/* REUNIONES */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-slate-500 text-sm">Reuniones</p>
-
-                <h2 className="text-3xl font-bold text-slate-800 mt-2">
-                  {reuniones.length}
-                </h2>
-
-                <p className="text-sm text-slate-400 mt-2">Registradas</p>
-              </div>
-
-              <div className="w-12 h-12 rounded-xl bg-yellow-100 text-yellow-700 flex items-center justify-center">
-                <FileText size={24} />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* TABLA REUNIONES */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-8">
-          <div className="px-6 py-5 border-b border-slate-200">
-            <h2 className="text-xl font-semibold text-slate-800">
-              Reuniones y asistencia
-            </h2>
-
-            <p className="text-sm text-slate-500 mt-1">Control de reuniones</p>
-          </div>
-
-          {/* SCROLL */}
-          <div className="overflow-x-auto">
-            <div className="min-w-[1200px]">
-              {/* HEADERS */}
-              <div className="grid grid-cols-12 gap-4 px-6 py-4 bg-slate-50 border-b border-slate-200 text-sm font-semibold text-slate-600 uppercase">
-                <div className="col-span-2">Sesión</div>
-
-                <div className="col-span-2">Fecha</div>
-
-                <div className="col-span-2">Tipo</div>
-
-                <div className="col-span-2">Estado</div>
-
-                <div className="col-span-2">Asistencia</div>
-
-                <div className="col-span-2">Acción</div>
-              </div>
-
-              {/* FILAS */}
-              {reuniones.map((reunion) => (
-                <div
-                  key={reunion._id}
-                  className="grid grid-cols-12 gap-4 px-6 py-5 items-center border-b border-slate-100"
-                >
-                  <div className="col-span-2 font-semibold">
-                    {reunion.sesion}
-                  </div>
-
-                  <div className="col-span-2">{reunion.fecha}</div>
-
-                  <div className="col-span-2">{reunion.tipo}</div>
-
-                  <div className="col-span-2">{reunion.estado}</div>
-
-                  <div className="col-span-2">
-                    <span className="px-3 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700">
-                      {obtenerPresentes(reunion._id)}
-                      {" / "}
-                      {totalUsuarios}
-                    </span>
-                  </div>
-
-                  <div className="col-span-2">
-                    <button
-                      onClick={() => setReunionSeleccionada(reunion._id)}
-                      className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm"
-                    >
-                      Seleccionar
-                    </button>
+              <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <h3 className="text-xs font-bold uppercase text-[#154696] mb-2">
+                    Integrantes y Oyentes ({comActual.miembros?.length || 0})
+                  </h3>
+                  <div className="space-y-2">
+                    {(comActual.miembros || []).length === 0 ? (
+                      <p className="text-xs text-slate-500">Sin integrantes asignados.</p>
+                    ) : (
+                      comActual.miembros.map((m) => (
+                        <div key={m.ID_ComisionConsejero} className="p-2.5 rounded-xl bg-blue-50/60 border border-blue-100 flex items-center justify-between text-xs">
+                          <span className="font-semibold text-[#0a2558]">{m.nombre} {m.apellido}</span>
+                          <span className="px-2 py-0.5 rounded bg-white text-[#154696] border border-blue-100">
+                            {m.esOyente ? "Oyente" : "Titular"}
+                          </span>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
-              ))}
+
+                <div>
+                  <h3 className="text-xs font-bold uppercase text-[#154696] mb-2">
+                    Expedientes en Comisión ({comActual.expedientes?.length || 0})
+                  </h3>
+                  <div className="space-y-2">
+                    {(comActual.expedientes || []).length === 0 ? (
+                      <p className="text-xs text-slate-500">Sin expedientes asignados.</p>
+                    ) : (
+                      comActual.expedientes.map((ex) => (
+                        <div key={ex.ID_Expediente} className="p-2.5 rounded-xl bg-blue-50/60 border border-blue-100 text-xs">
+                          <p className="font-bold text-[#0a2558] m-0">
+                            {ex.numeroExpediente || `#${ex.ID_Expediente}`} · {ex.estado}
+                          </p>
+                          <p className="text-slate-600 m-0 mt-0.5">{ex.descripcion}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
-        {/* REGISTRAR ASISTENCIA */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-5 border-b border-slate-200">
-            <h2 className="text-xl font-semibold text-slate-800">
-              Registrar asistencia
-            </h2>
-
-            <p className="text-sm text-slate-500 mt-1">
-              Marcar presentes y ausentes
-            </p>
-
-            {/* SELECT */}
-            <div className="mt-4">
+        {puedeGestionar && (
+          <div className="lg:col-span-5 space-y-5">
+            {/* Emitir Dictamen */}
+            <form onSubmit={emitirDictamen} className="bg-white rounded-2xl border border-blue-100 p-5 space-y-3 shadow-xs">
+              <h3 className="text-sm font-bold text-[#0a2558] flex items-center gap-1.5 m-0">
+                <FileCheck className="w-4 h-4 text-[#154696]" /> Emitir Dictamen de Comisión
+              </h3>
               <select
-                value={reunionSeleccionada}
-                onChange={(e) => setReunionSeleccionada(e.target.value)}
-                className="border rounded-xl px-4 py-3"
+                value={dictForm.ID_Expediente}
+                onChange={(e) => setDictForm({ ...dictForm, ID_Expediente: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
               >
-                {reuniones.map((r) => (
-                  <option key={r._id} value={r._id}>
-                    {r.sesion} - {r.fecha}
+                <option value="">Seleccionar expediente...</option>
+                {expedientes.map((ex) => (
+                  <option key={ex.ID_Expediente} value={ex.ID_Expediente}>
+                    {ex.numeroExpediente || `#${ex.ID_Expediente}`} — {ex.descripcion?.slice(0, 45)} ({ex.estado})
                   </option>
                 ))}
               </select>
-            </div>
+              <select
+                value={dictForm.resultado}
+                onChange={(e) => setDictForm({ ...dictForm, resultado: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+              >
+                <option value="Favorable">Favorable (Pasa a Con Despacho + ODD)</option>
+                <option value="Desfavorable">Desfavorable (Rechazado)</option>
+              </select>
+              <textarea
+                rows={3}
+                placeholder="Fundamentación del dictamen..."
+                value={dictForm.descripcion}
+                onChange={(e) => setDictForm({ ...dictForm, descripcion: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <button type="submit" className="w-full py-2 rounded-xl bg-[#154696] text-white text-xs font-semibold">
+                Emitir Dictamen
+              </button>
+            </form>
+
+            {/* Agregar integrante / oyente */}
+            <form onSubmit={agregarParticipante} className="bg-white rounded-2xl border border-blue-100 p-5 space-y-3 shadow-xs">
+              <h3 className="text-sm font-bold text-[#0a2558] flex items-center gap-1.5 m-0">
+                <UserPlus className="w-4 h-4 text-[#154696]" /> Agregar Integrante / Oyente
+              </h3>
+              <select
+                value={miembroForm.ID_Consejero}
+                onChange={(e) => setMiembroForm({ ...miembroForm, ID_Consejero: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+              >
+                <option value="">Seleccionar consejero...</option>
+                {consejeros.map((c) => (
+                  <option key={c.ID_Consejero} value={c.ID_Consejero}>
+                    {c.nombreCompleto} ({c.claustro})
+                  </option>
+                ))}
+              </select>
+              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={miembroForm.esOyente}
+                  onChange={(e) => setMiembroForm({ ...miembroForm, esOyente: e.target.checked })}
+                />
+                Participa en calidad de Oyente (RF-COM-04)
+              </label>
+              <button type="submit" className="w-full py-2 rounded-xl bg-[#0a2558] text-white text-xs font-semibold">
+                Agregar a Comisión Seleccionada
+              </button>
+            </form>
+
+            {/* Nueva Comision */}
+            <form onSubmit={crearComision} className="bg-white rounded-2xl border border-blue-100 p-5 space-y-3 shadow-xs">
+              <h3 className="text-sm font-bold text-[#0a2558] flex items-center gap-1.5 m-0">
+                <PlusCircle className="w-4 h-4 text-[#154696]" /> Crear Comisión
+              </h3>
+              <input
+                placeholder="Nombre de la comisión"
+                value={nuevaCom.nombre}
+                onChange={(e) => setNuevaCom({ ...nuevaCom, nombre: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <input
+                placeholder="Descripción"
+                value={nuevaCom.descripcion}
+                onChange={(e) => setNuevaCom({ ...nuevaCom, descripcion: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <button type="submit" className="w-full py-2 rounded-xl border border-[#154696] text-[#154696] hover:bg-blue-50 text-xs font-semibold">
+                Crear Comisión
+              </button>
+            </form>
           </div>
-
-          {/* SCROLL */}
-          <div className="overflow-x-auto">
-            <div className="min-w-[1300px]">
-              {/* HEADERS */}
-              <div className="grid grid-cols-12 gap-4 px-6 py-4 bg-slate-50 border-b border-slate-200 text-sm font-semibold text-slate-600 uppercase">
-                <div className="col-span-3">Usuario</div>
-
-                <div className="col-span-2">Claustro</div>
-
-                <div className="col-span-2">Rol</div>
-
-                <div className="col-span-2">Estado</div>
-
-                <div className="col-span-3">Acciones</div>
-              </div>
-
-              {/* FILAS */}
-              {usuarios.map((usuario) => {
-                const asistenciaUsuario = asistencias.find(
-                  (a) =>
-                    a.usuarioId === usuario._id &&
-                    a.reunionId === reunionSeleccionada,
-                );
-
-                return (
-                  <div
-                    key={usuario._id}
-                    className="grid grid-cols-12 gap-4 px-6 py-5 items-center border-b border-slate-100"
-                  >
-                    {/* NOMBRE */}
-                    <div className="col-span-3 font-medium text-slate-800">
-                      {usuario.nombre} {usuario.apellido}
-                    </div>
-
-                    {/* CLAUSTRO */}
-                    <div className="col-span-2 text-slate-600">
-                      {usuario.claustro}
-                    </div>
-
-                    {/* ROL */}
-                    <div className="col-span-2 text-slate-600">
-                      {usuario.rol}
-                    </div>
-
-                    {/* ESTADO */}
-                    <div className="col-span-2">
-                      <span
-                        className={`
-                            px-3
-                            py-1
-                            rounded-full
-                            text-xs
-                            font-semibold
-                            ${
-                              asistenciaUsuario?.estado === "Presente"
-                                ? "bg-green-100 text-green-700"
-                                : asistenciaUsuario?.estado === "Ausente"
-                                  ? "bg-red-100 text-red-700"
-                                  : "bg-slate-100 text-slate-700"
-                            }
-                          `}
-                      >
-                        {asistenciaUsuario?.estado || "Sin registrar"}
-                      </span>
-                    </div>
-
-                    {/* BOTONES */}
-                    <div className="col-span-3 flex gap-3">
-                      <button
-                        onClick={() =>
-                          guardarAsistencia(
-                            usuario._id,
-                            reunionSeleccionada,
-                            "Presente",
-                          )
-                        }
-                        className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm"
-                      >
-                        <CheckCircle size={16} />
-                        Presente
-                      </button>
-
-                      <button
-                        onClick={() =>
-                          guardarAsistencia(
-                            usuario._id,
-                            reunionSeleccionada,
-                            "Ausente",
-                          )
-                        }
-                        className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-xl text-sm"
-                      >
-                        <XCircle size={16} />
-                        Ausente
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* VACIO */}
-              {!loading && usuarios.length === 0 && (
-                <div className="p-10 text-center text-slate-500">
-                  No hay usuarios registrados
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </main>
-    </div>
+        )}
+      </div>
+    </LayoutAdmin>
   );
-};
-
-export default Comision;
+}

@@ -1,638 +1,285 @@
-// Dashboard.jsx
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import axios from "axios";
-import NavbarHorizontalAdmin from "../Components/NavbarHorizontalAdmin";
-
-const API = "http://localhost:5000/api";
-
-// ─── Íconos ───────────────────────────────────────────────────────────────────
-
-const Ico = ({ children, className = "w-5 h-5" }) => (
-  <svg
-    className={className}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    {children}
-  </svg>
-);
-const IcoFolder = ({ c = "w-5 h-5" }) => (
-  <Ico className={c}>
-    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-  </Ico>
-);
-const IcoCalendar = ({ c = "w-5 h-5" }) => (
-  <Ico className={c}>
-    <rect x="3" y="4" width="18" height="18" rx="2" />
-    <line x1="16" y1="2" x2="16" y2="6" />
-    <line x1="8" y1="2" x2="8" y2="6" />
-    <line x1="3" y1="10" x2="21" y2="10" />
-  </Ico>
-);
-const IcoUsers = ({ c = "w-5 h-5" }) => (
-  <Ico className={c}>
-    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-    <circle cx="9" cy="7" r="4" />
-    <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-  </Ico>
-);
-const IcoFileText = ({ c = "w-5 h-5" }) => (
-  <Ico className={c}>
-    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-    <polyline points="14 2 14 8 20 8" />
-    <line x1="16" y1="13" x2="8" y2="13" />
-    <line x1="16" y1="17" x2="8" y2="17" />
-  </Ico>
-);
-const IcoAlert = ({ c = "w-4 h-4" }) => (
-  <Ico className={c}>
-    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
-    <line x1="12" y1="9" x2="12" y2="13" />
-    <line x1="12" y1="17" x2="12.01" y2="17" />
-  </Ico>
-);
-const IcoArrow = ({ c = "w-3.5 h-3.5" }) => (
-  <Ico className={c}>
-    <line x1="5" y1="12" x2="19" y2="12" />
-    <polyline points="12 5 19 12 12 19" />
-  </Ico>
-);
-const IcoPlus = ({ c = "w-4 h-4" }) => (
-  <Ico className={c}>
-    <line x1="12" y1="5" x2="12" y2="19" />
-    <line x1="5" y1="12" x2="19" y2="12" />
-  </Ico>
-);
-const IcoX = ({ c = "w-4 h-4" }) => (
-  <Ico className={c}>
-    <line x1="18" y1="6" x2="6" y2="18" />
-    <line x1="6" y1="6" x2="18" y2="18" />
-  </Ico>
-);
-
-// ─── Alerta con botón de cierre ───────────────────────────────────────────────
-// Las alertas NO están hardcodeadas: vienen de GET /api/dashboard → data.alertas
-// Cada alerta: { mensaje: string, tipo: "warning" | "error" | "info" }
-// Se cierran localmente hasta la próxima recarga
-
-const ALERTA_STYLES = {
-  warning: {
-    wrap: "bg-amber-50  border-amber-300  text-amber-800",
-    icon: "text-amber-500",
-    close: "text-amber-400 hover:text-amber-700 hover:bg-amber-100",
-  },
-  error: {
-    wrap: "bg-red-50    border-red-300    text-red-800",
-    icon: "text-red-400",
-    close: "text-red-400   hover:text-red-700   hover:bg-red-100",
-  },
-  info: {
-    wrap: "bg-blue-50   border-blue-200   text-blue-800",
-    icon: "text-blue-400",
-    close: "text-blue-300  hover:text-blue-700  hover:bg-blue-100",
-  },
-};
-
-function AlertaBanner({ mensaje, tipo = "warning", onClose }) {
-  const s = ALERTA_STYLES[tipo] ?? ALERTA_STYLES.warning;
-  return (
-    <div
-      className={`flex items-center gap-3 border rounded-xl px-4 py-3 ${s.wrap}`}
-    >
-      {/* Ícono de alerta */}
-      <IcoAlert c={`w-4 h-4 flex-shrink-0 ${s.icon}`} />
-
-      {/* Texto del mensaje */}
-      <span className="flex-1 text-sm leading-snug">{mensaje}</span>
-
-      {/* Botón cerrar — X */}
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Cerrar notificación"
-        style={{ minWidth: "24px", minHeight: "24px" }}
-        className={[
-          "flex-shrink-0 flex items-center justify-center",
-          "w-6 h-6 rounded-full",
-          "border border-current border-opacity-30",
-          "transition-colors duration-150 cursor-pointer",
-          s.close,
-        ].join(" ")}
-      >
-        <IcoX c="w-3 h-3" />
-      </button>
-    </div>
-  );
-}
-
-// ─── Badge estado ─────────────────────────────────────────────────────────────
-
-const ESTADO_COLORS = {
-  Ingresado: "bg-blue-100 text-blue-700",
-  Comisión: "bg-purple-100 text-purple-700",
-  Despacho: "bg-amber-100 text-amber-700",
-  Aprobado: "bg-green-100 text-green-700",
-  Rechazado: "bg-red-100 text-red-700",
-};
-function EstadoBadge({ estado }) {
-  return (
-    <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px]
-                      font-semibold whitespace-nowrap
-                      ${ESTADO_COLORS[estado] ?? "bg-slate-100 text-slate-600"}`}
-    >
-      {estado}
-    </span>
-  );
-}
-
-// ─── Tarjeta métrica ──────────────────────────────────────────────────────────
-
-function StatCard({ titulo, valor, subtitulo, iconBg, icon }) {
-  return (
-    <div
-      className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5
-                    flex items-start justify-between gap-3
-                    hover:shadow-md transition-shadow duration-200"
-    >
-      <div className="min-w-0 flex-1">
-        <p className="text-xs text-slate-500 font-medium mb-1 leading-tight">
-          {titulo}
-        </p>
-        <h2 className="text-2xl sm:text-3xl font-bold text-[#1a3a6b] leading-none truncate">
-          {valor ?? "—"}
-        </h2>
-        <p className="text-[11px] text-slate-400 mt-1.5 leading-tight">
-          {subtitulo}
-        </p>
-      </div>
-      <div
-        className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center
-                       justify-center flex-shrink-0 ${iconBg}`}
-      >
-        {icon}
-      </div>
-    </div>
-  );
-}
-
-// ─── Dashboard principal ──────────────────────────────────────────────────────
+import {
+  FolderOpen,
+  CalendarDays,
+  Users,
+  FileText,
+  Gavel,
+  Bell,
+  AlertTriangle,
+  ArrowRight,
+  GitBranch,
+  CheckCircle2,
+} from "lucide-react";
+import LayoutAdmin from "../Components/LayoutAdmin";
+import api, { getErrorMessage } from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
 export default function Dashboard() {
-  const [data, setData] = useState({
-    expedientesActivos: 0,
-    expedientesSemana: 0,
-    proximaReunion: null,
-    consejerosActivos: 0,
-    consejerosLicencia: 0,
-    actasPendientes: 0,
-    expedientesRecientes: [],
-    estadosExpedientes: [],
-    ordenDia: [],
-    votaciones: [],
-    alertas: [],
-  });
-  const [user, setUser] = useState(null);
+  const { usuario, puedeGestionar } = useAuth();
+  const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [consejeros, setConsejeros] = useState([]);
-  // índices de alertas que el usuario cerró (solo persiste en la sesión actual)
-  const [dismissedAlerts, setDismissedAlerts] = useState(new Set());
-
-  const dismissAlert = (idx) =>
-    setDismissedAlerts((prev) => new Set([...prev, idx]));
+  const [error, setError] = useState("");
+  const [cerradas, setCerradas] = useState([]);
 
   useEffect(() => {
-    const stored = localStorage.getItem("usuario");
-    if (stored) {
+    const cargar = async () => {
       try {
-        setUser(JSON.parse(stored));
-      } catch {}
-    }
-    fetchData();
-    fetchConsejeros();
+        setLoading(true);
+        const res = await api.get("/dashboard");
+        setData(res.data);
+      } catch (err) {
+        setError(getErrorMessage(err, "No se pudieron cargar las métricas del panel."));
+      } finally {
+        setLoading(false);
+      }
+    };
+    cargar();
   }, []);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const { data: res } = await axios.get(`${API}/dashboard`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-      });
-      setData(res);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const metricas = data?.metricas || {};
+  const alertas = (data?.alertas || []).filter((_, i) => !cerradas.includes(i));
+  const prox = data?.proximaReunion;
 
-  const fetchConsejeros = async () => {
-    try {
-      const { data } = await axios.get(`${API}/consejeros`, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
-
-      setConsejeros(data);
-    } catch (error) {
-      console.error("Error cargando consejeros:", error);
-    }
-  };
-
-  const handleSave = async (form) => {
-    try {
-      await axios.post(`${API}/expedientes`, form, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-      });
-      fetchData();
-      fetchConsejeros();
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const pct = (v, t) => (!t ? "0%" : `${Math.min(100, (v / t) * 100)}%`);
-
-  // Fallbacks mientras la API carga
-  const expedientes =
-    data.expedientesRecientes?.length > 0
-      ? data.expedientesRecientes
-      : [
-          {
-            _id: "1",
-            numero: "EXP-2026-003",
-            descripcion: "Designación docente",
-            categoria: "Docentes",
-            estado: "Comisión",
-          },
-          {
-            _id: "2",
-            numero: "EXP-13-02",
-            descripcion: "Licencia sin goce",
-            categoria: "Docentes",
-            estado: "Ingresado",
-          },
-          {
-            _id: "3",
-            numero: "EXP 25-05",
-            descripcion: "Equivalencias alumno",
-            categoria: "Alumnos",
-            estado: "Despacho",
-          },
-        ];
-  const estados =
-    data.estadosExpedientes?.length > 0
-      ? data.estadosExpedientes
-      : [
-          { nombre: "Ingresado", cantidad: 2, total: 4, color: "bg-blue-500" },
-          { nombre: "Comisión", cantidad: 1, total: 4, color: "bg-purple-500" },
-          { nombre: "Despacho", cantidad: 1, total: 4, color: "bg-amber-400" },
-        ];
-  const ordenDia = data.ordenDia?.filter((i) => i.estado === "Despacho") ?? [];
-
-  const consejerosActivos = consejeros.filter(
-    (c) => c.estado !== "Con licencia",
-  ).length;
-
-  const consejerosLicencia = consejeros.filter(
-    (c) => c.estado === "Con licencia",
-  ).length;
+  const cards = [
+    {
+      label: "Expedientes Totales",
+      value: metricas.expedientesTotales ?? 0,
+      sub: `${metricas.expedientesSemana ?? 0} ingresados esta semana`,
+      to: "/Expediente",
+      icon: FolderOpen,
+    },
+    {
+      label: "Consejeros Activos",
+      value: metricas.consejerosActivos ?? 0,
+      sub: `${metricas.consejerosLicencia ?? 0} con licencia vigente · ${metricas.consejerosBaja ?? 0} baja(s)`,
+      to: "/Consejero",
+      icon: Users,
+    },
+    {
+      label: "Reuniones Ordinarias (Año)",
+      value: `${metricas.reunionesOrdinariasAnio ?? 0} / ${metricas.limiteOrdinariasAnio ?? 8}`,
+      sub: "Límite anual reglamentario",
+      to: "/Reunion",
+      icon: CalendarDays,
+    },
+    {
+      label: "Actas y Disposiciones",
+      value: `${metricas.actasTotales ?? 0} / ${metricas.disposicionesTotales ?? 0}`,
+      sub: `${metricas.actasBorrador ?? 0} acta(s) en borrador`,
+      to: "/Acta",
+      icon: FileText,
+    },
+  ];
 
   return (
-    /*
-     * ─── LAYOUT PRINCIPAL ───────────────────────────────────────────
-     *
-     *  bg-[#f0f4f8]   → fondo gris institucional en toda la pantalla
-     *  min-h-screen   → ocupa al menos 100vh
-     *  pt-14          → 56px de padding-top = altura exacta del navbar fijo
-     *
-     * El navbar es fixed, entonces el contenido necesita ese padding-top
-     * para no quedar "tapado" debajo de él.
-     * ─────────────────────────────────────────────────────────────────
-     */
-    <div className="min-h-screen bg-[#f0f4f8] pt-14">
-      {/* Navbar horizontal fijo arriba */}
-      <NavbarHorizontalAdmin user={user} />
-
-      {/*
-       * ─── WRAPPER DE CONTENIDO ──────────────────────────────────────
-       *
-       *  max-w-screen-xl  → ancho máximo 1280px (no se estira infinito)
-       *  mx-auto          → centra horizontalmente en pantallas grandes
-       *  px-4 sm:px-6
-       *  lg:px-8          → padding lateral responsive
-       *  py-6 sm:py-8     → padding vertical
-       *
-       * ──────────────────────────────────────────────────────────────
-       */}
-      <div className="max-w-screen-xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {/* ── HEADER DE PÁGINA ── */}
-        <div
-          className="flex flex-col sm:flex-row sm:items-center
-                        justify-between gap-3 mb-6 sm:mb-8"
-        >
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight">
-              Dashboard
-            </h1>
-            <p className="text-sm text-slate-400 mt-0.5">
-              Resumen general del sistema
-            </p>
-          </div>
+    <LayoutAdmin
+      title={`Bienvenido/a, ${usuario?.nombre || "Usuario"}`}
+      subtitle="Panel de Control — Consejo Departamental de Ingeniería en Sistemas (UTN · FRT)"
+      actions={
+        puedeGestionar && (
+          <>
+            <Link
+              to="/NuevoExpediente"
+              className="px-3.5 py-2 rounded-xl bg-[#154696] hover:bg-[#1d63dc] text-white text-xs font-semibold no-underline"
+            >
+              + Nuevo Expediente
+            </Link>
+            <Link
+              to="/NuevaReunion"
+              className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold no-underline"
+            >
+              + Nueva Reunión
+            </Link>
+            <Link
+              to="/Notificacion"
+              className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#0a2558] text-xs font-semibold no-underline flex items-center gap-1.5"
+            >
+              <Bell className="w-3.5 h-3.5" /> Notificar por WhatsApp
+            </Link>
+          </>
+        )
+      }
+    >
+      {error && (
+        <div className="mb-5 bg-blue-50 border border-blue-300 text-[#0a2558] rounded-xl p-4 text-sm">
+          {error}
         </div>
+      )}
 
-        {/* ── ALERTAS ── */}
-        {/* ── ALERTAS ── */}
-        {data.alertas?.length > 0 && (
-          <div className="flex flex-col gap-3 mb-6">
-            {data.alertas
-              .filter((_, idx) => !dismissedAlerts.has(idx))
-              .map((a, idx) => (
-                <AlertaBanner
-                  key={idx}
-                  mensaje={a.mensaje}
-                  tipo={a.tipo || "warning"}
-                  onClose={() => dismissAlert(idx)}
-                />
-              ))}
-          </div>
-        )}
-        {/* ── TARJETAS MÉTRICAS ─────────────────────────────────────────
-         *   2 cols en mobile, 4 cols en pantallas md+
-         * ──────────────────────────────────────────────────────────── */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8">
-          <StatCard
-            titulo="Expedientes activos"
-            valor={loading ? "…" : data.expedientesActivos}
-            subtitulo={`${data.expedientesSemana ?? 0} ingresados esta semana`}
-            iconBg="bg-blue-50 text-blue-600"
-            icon={<IcoFolder />}
-          />
-          <StatCard
-            titulo="Próxima reunión"
-            valor={loading ? "…" : (data.proximaReunion?.fecha ?? "Sin fecha")}
-            subtitulo={`${data.proximaReunion?.realizadas ?? 0} realizadas`}
-            iconBg="bg-amber-50 text-amber-600"
-            icon={<IcoCalendar />}
-          />
-          <StatCard
-            titulo="Consejeros activos"
-            valor={loading ? "…" : consejerosActivos}
-            subtitulo={`${consejerosLicencia} con licencia`}
-            iconBg="bg-green-50 text-green-600"
-            icon={<IcoUsers />}
-          />
-          <StatCard
-            titulo="Actas pendientes"
-            valor={loading ? "…" : data.actasPendientes}
-            subtitulo="Sin aprobar"
-            iconBg="bg-red-50 text-red-500"
-            icon={<IcoFileText />}
-          />
-        </div>
-
-        {/* ── GRID DE CARDS ────────────────────────────────────────────
-         *   1 col en mobile/tablet, 2 cols en xl+
-         * ──────────────────────────────────────────────────────────── */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
-          {/* Expedientes recientes */}
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-              <div>
-                <h2 className="text-sm font-bold text-slate-800">
-                  Expedientes recientes
-                </h2>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Últimos ingresados
-                </p>
+      {/* Alertas dinámicas del sistema */}
+      {alertas.length > 0 && (
+        <div className="space-y-2.5 mb-6">
+          {alertas.map((al, idx) => (
+            <div
+              key={idx}
+              className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 border text-sm ${
+                al.tipo === "error"
+                  ? "bg-blue-950 text-white border-blue-900"
+                  : al.tipo === "warning"
+                  ? "bg-sky-50 text-[#0a2558] border-sky-300"
+                  : "bg-blue-50 text-[#154696] border-blue-200"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{al.mensaje}</span>
               </div>
-              <Link
-                to="/Expediente"
-                style={{ textDecoration: "none" }}
-                className="inline-flex items-center gap-1 text-xs font-semibold
-                           text-[#1a3a6b] hover:text-[#c8102e] transition-colors"
+              <button
+                onClick={() => setCerradas((prev) => [...prev, idx])}
+                className="text-xs underline opacity-80 hover:opacity-100 shrink-0"
               >
-                Ver todos <IcoArrow />
-              </Link>
+                Ocultar
+              </button>
             </div>
+          ))}
+        </div>
+      )}
 
-            {/* Tabla — visible en sm+ */}
-            <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="bg-slate-50 text-slate-400 uppercase tracking-wider text-[10px]">
-                    <th className="text-left px-5 py-3 font-semibold">Nº</th>
-                    <th className="text-left px-5 py-3 font-semibold">
-                      Descripción
-                    </th>
-                    <th className="text-left px-5 py-3 font-semibold">Cat.</th>
-                    <th className="text-left px-5 py-3 font-semibold">
-                      Estado
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {expedientes.map((exp) => (
-                    <tr
-                      key={exp._id}
-                      className="hover:bg-slate-50/60 transition-colors"
+      {/* Tarjetas métricas */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        {cards.map((c, idx) => {
+          const Icon = c.icon;
+          return (
+            <Link
+              key={idx}
+              to={c.to}
+              className="bg-white rounded-2xl border border-blue-100 p-5 shadow-xs hover:shadow-md hover:border-blue-300 transition-all no-underline group"
+            >
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 m-0">{c.label}</p>
+                  <p className="text-2xl font-extrabold text-[#0a2558] mt-1 mb-1">
+                    {loading ? "..." : c.value}
+                  </p>
+                  <p className="text-xs text-sky-700 m-0">{c.sub}</p>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#154696] group-hover:bg-[#154696] group-hover:text-white transition-colors flex items-center justify-center">
+                  <Icon className="w-5 h-5" />
+                </div>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Ultimos expedientes */}
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
+          <div className="px-5 py-3.5 bg-[#0a2558] text-white flex items-center justify-between">
+            <h2 className="text-sm font-bold m-0">Últimos Expedientes</h2>
+            <Link to="/Expediente" className="text-xs text-sky-200 hover:text-white flex items-center gap-1 no-underline">
+              Ver todos <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+          <div className="divide-y divide-blue-50">
+            {(data?.ultimosExpedientes || []).length === 0 ? (
+              <p className="p-5 text-sm text-slate-500 m-0">Sin expedientes registrados.</p>
+            ) : (
+              data.ultimosExpedientes.map((exp) => (
+                <div key={exp.ID_Expediente} className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-blue-50/40">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#0a2558] truncate m-0">
+                      {exp.numeroExpediente || `#${exp.ID_Expediente}`} — {exp.descripcion}
+                    </p>
+                    <p className="text-xs text-slate-500 m-0">
+                      {exp.comision_nombre || "Sin comisión"} · {exp.fechaCreacion || "-"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-[#0a2558]">
+                      {exp.estado}
+                    </span>
+                    <Link
+                      to={`/Trazabilidad?exp=${exp.ID_Expediente}`}
+                      title="Ver trazabilidad"
+                      className="p-1.5 rounded-lg text-[#154696] hover:bg-blue-100"
                     >
-                      <td className="px-5 py-3 font-mono font-bold text-[#1a3a6b] text-[11px] whitespace-nowrap">
-                        {exp.numero}
-                      </td>
-                      <td className="px-5 py-3 text-slate-700 max-w-[160px] truncate">
-                        {exp.descripcion}
-                      </td>
-                      <td className="px-5 py-3">
-                        <span
-                          className="bg-blue-50 text-[#1a3a6b] px-2.5 py-0.5
-                                         rounded-full text-[10.5px] font-semibold whitespace-nowrap"
-                        >
-                          {exp.categoria}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3">
-                        <EstadoBadge estado={exp.estado} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Lista compacta — solo mobile */}
-            <div className="sm:hidden divide-y divide-slate-100">
-              {expedientes.map((exp) => (
-                <div
-                  key={exp._id}
-                  className="flex items-center justify-between px-4 py-3 gap-2"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="font-mono font-bold text-[#1a3a6b] text-xs truncate">
-                      {exp.numero}
-                    </p>
-                    <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                      {exp.descripcion}
-                    </p>
-                  </div>
-                  <EstadoBadge estado={exp.estado} />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Estado de expedientes */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <h2 className="text-sm font-bold text-slate-800 mb-5">
-              Estado de expedientes
-            </h2>
-            <div className="space-y-4">
-              {estados.map((e, i) => (
-                <div key={i}>
-                  <div className="flex justify-between text-sm mb-1.5">
-                    <span className="text-slate-700 font-medium">
-                      {e.nombre}
-                    </span>
-                    <span className="font-bold text-slate-800">
-                      {e.cantidad}
-                    </span>
-                  </div>
-                  <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                    <div
-                      className={`h-2 rounded-full transition-all duration-700 ${e.color}`}
-                      style={{ width: pct(e.cantidad, e.total) }}
-                    />
+                      <GitBranch className="w-4 h-4" />
+                    </Link>
                   </div>
                 </div>
-              ))}
-            </div>
+              ))
+            )}
           </div>
+        </div>
 
-          {/* Orden del día */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-sm font-bold text-slate-800">
-                Orden del día
-              </h2>
-              <Link
-                to="/TemarioProvisorio"
-                style={{ textDecoration: "none" }}
-                className="inline-flex items-center gap-1 text-xs font-semibold
-                           text-[#1a3a6b] hover:text-[#c8102e] transition-colors"
-              >
-                Ver todos <IcoArrow />
+        {/* Proxima reunion + Orden del dia + Estados */}
+        <div className="lg:col-span-5 space-y-6">
+          <div className="bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
+            <div className="px-5 py-3.5 bg-[#154696] text-white flex items-center justify-between">
+              <h2 className="text-sm font-bold m-0">Sesión Destacada</h2>
+              <Link to="/Reunion" className="text-xs text-sky-200 hover:text-white no-underline">
+                Ir a Reuniones
               </Link>
             </div>
-            {ordenDia.length > 0 ? (
-              <div className="space-y-3">
-                {ordenDia.map((item, i) => (
-                  <div
-                    key={item._id}
-                    className="border border-slate-100 rounded-xl p-4
-                               flex items-center justify-between gap-3 hover:shadow-sm transition"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="w-8 h-8 rounded-full bg-amber-100 text-amber-700
-                                      flex items-center justify-center font-bold text-xs flex-shrink-0"
-                      >
-                        {i + 1}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-800 text-sm truncate">
-                          {item.numero}
-                        </p>
-                        <p className="text-[11px] text-slate-500 truncate">
-                          {item.categoria}
-                        </p>
-                      </div>
-                    </div>
-                    <EstadoBadge estado={item.estado} />
+            <div className="p-5">
+              {prox ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-[#0a2558]">
+                      {prox.tipo} · {prox.subtipo || "Ordinaria"}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-[#0a2558]">
+                      {prox.estado}
+                    </span>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-10 text-slate-400">
-                <IcoFileText c="w-8 h-8 mb-2 opacity-30" />
-                <p className="text-xs">No hay temas en despacho</p>
-              </div>
-            )}
+                  <p className="text-xs text-slate-600 m-0">
+                    Fecha: <strong>{prox.fecha}</strong> · Lugar: <strong>{prox.lugar}</strong>
+                  </p>
+                  <p className="text-xs text-slate-500 m-0">
+                    Quórum: {prox.quorumPresente ?? 0} / {prox.quorumRequerido ?? 0}
+                  </p>
+                  <div className="pt-2 flex flex-wrap gap-2">
+                    <Link
+                      to={`/VerReunion/${prox.ID_Reunion}`}
+                      className="px-3 py-1.5 rounded-lg bg-[#0a2558] text-white text-xs font-semibold no-underline"
+                    >
+                      Abrir Sesión
+                    </Link>
+                    <Link
+                      to="/Notificacion"
+                      className="px-3 py-1.5 rounded-lg bg-blue-50 text-[#154696] border border-blue-200 text-xs font-semibold no-underline"
+                    >
+                      Citar Consejeros
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500 m-0">No hay reuniones registradas.</p>
+              )}
+            </div>
           </div>
 
-          {/* Votaciones */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <h2 className="text-sm font-bold text-slate-800 mb-5">
-              Últimas votaciones
-            </h2>
-            {data.votaciones?.length > 0 ? (
-              <div className="space-y-4">
-                {data.votaciones.map((v) => (
-                  <div
-                    key={v._id}
-                    className="border border-slate-100 rounded-xl p-4"
-                  >
-                    <p className="font-medium text-slate-800 text-sm mb-3 leading-snug">
-                      {v.tema}
-                    </p>
-                    <div className="flex flex-wrap gap-3 text-xs mb-3">
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-green-500 flex-shrink-0" />
-                        <span className="text-slate-500">A favor:</span>
-                        <span className="font-bold text-green-700">
-                          {v.favor}
-                        </span>
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />
-                        <span className="text-slate-500">En contra:</span>
-                        <span className="font-bold text-red-600">
-                          {v.contra}
-                        </span>
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-slate-400 flex-shrink-0" />
-                        <span className="text-slate-500">Abstención:</span>
-                        <span className="font-bold text-slate-600">
-                          {v.abstencion}
-                        </span>
-                      </span>
-                    </div>
-                    <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
-                      <div
-                        className="bg-green-500 h-full"
-                        style={{ width: pct(v.favor, v.total) }}
-                      />
-                      <div
-                        className="bg-red-500 h-full"
-                        style={{ width: pct(v.contra, v.total) }}
-                      />
-                      <div
-                        className="bg-slate-400 h-full"
-                        style={{ width: pct(v.abstencion, v.total) }}
-                      />
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-2">
-                      {v.resultado}
-                    </p>
-                  </div>
-                ))}
+          <div className="bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
+            <div className="px-5 py-3.5 bg-[#0a2558] text-white">
+              <h2 className="text-sm font-bold m-0">Resumen de Estados (Expedientes)</h2>
+            </div>
+            <div className="p-5 space-y-2.5">
+              {(data?.estadosExpedientes || []).map((st, i) => (
+                <div key={i} className="flex items-center justify-between text-sm">
+                  <span className="flex items-center gap-2 text-slate-700">
+                    <CheckCircle2 className="w-4 h-4 text-[#154696]" />
+                    {st.estado || "Sin estado"}
+                  </span>
+                  <span className="font-bold text-[#0a2558] bg-blue-50 px-2.5 py-0.5 rounded-full text-xs">
+                    {st.cantidad}
+                  </span>
+                </div>
+              ))}
+              <div className="pt-2 border-t border-blue-50 flex justify-between text-xs text-slate-500">
+                <Link to="/Disposicion" className="text-[#154696] font-semibold no-underline flex items-center gap-1">
+                  <Gavel className="w-3.5 h-3.5" /> Ver Disposiciones
+                </Link>
+                <Link to="/Reporte" className="text-[#154696] font-semibold no-underline">
+                  Ir a Reportes →
+                </Link>
               </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-10 text-slate-400">
-                <IcoUsers c="w-8 h-8 mb-2 opacity-30" />
-                <p className="text-xs">No hay votaciones registradas</p>
-              </div>
-            )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </LayoutAdmin>
   );
 }
