@@ -5,7 +5,7 @@ import api, { getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
 export default function TemarioProvisorio() {
-  const { puedeGestionar } = useAuth();
+  const { puedeGestionar, puedeEliminar } = useAuth();
   const [temas, setTemas] = useState([]);
   const [form, setForm] = useState({
     descripcion: "",
@@ -145,9 +145,11 @@ export default function TemarioProvisorio() {
                       <button onClick={() => moverOrden(idx, 1)} className="p-1.5 rounded-lg bg-blue-50 text-[#154696]" title="Bajar orden">
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => eliminarTema(t.ID_Tema)} className="p-1.5 rounded-lg bg-slate-100 text-slate-700">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {puedeEliminar && (
+                        <button onClick={() => eliminarTema(t.ID_Tema)} className="p-1.5 rounded-lg bg-slate-100 text-slate-700" title="Eliminar tema">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </>
                   )}
                 </div>

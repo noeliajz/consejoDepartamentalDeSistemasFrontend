@@ -17,7 +17,7 @@ import api, { getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
 export default function Dashboard() {
-  const { usuario, puedeGestionar } = useAuth();
+  const { usuario, puedeGestionar, puedeVerConsejeros } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -54,7 +54,7 @@ export default function Dashboard() {
       label: "Consejeros Activos",
       value: metricas.consejerosActivos ?? 0,
       sub: `${metricas.consejerosLicencia ?? 0} con licencia vigente · ${metricas.consejerosBaja ?? 0} baja(s)`,
-      to: "/Consejero",
+      to: puedeVerConsejeros ? "/Consejero" : "/Constitucion",
       icon: Users,
     },
     {
@@ -238,12 +238,14 @@ export default function Dashboard() {
                     >
                       Abrir Sesión
                     </Link>
-                    <Link
-                      to="/Notificacion"
-                      className="px-3 py-1.5 rounded-lg bg-blue-50 text-[#154696] border border-blue-200 text-xs font-semibold no-underline"
-                    >
-                      Citar Consejeros
-                    </Link>
+                    {puedeGestionar && (
+                      <Link
+                        to="/Notificacion"
+                        className="px-3 py-1.5 rounded-lg bg-blue-50 text-[#154696] border border-blue-200 text-xs font-semibold no-underline"
+                      >
+                        Citar Consejeros
+                      </Link>
+                    )}
                   </div>
                 </div>
               ) : (

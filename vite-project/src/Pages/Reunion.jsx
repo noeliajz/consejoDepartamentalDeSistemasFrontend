@@ -6,7 +6,7 @@ import api, { getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
 export default function Reunion() {
-  const { puedeGestionar } = useAuth();
+  const { puedeGestionar, puedeEliminar } = useAuth();
   const [reuniones, setReuniones] = useState([]);
   const [resumen, setResumen] = useState(null);
   const [subtipo, setSubtipo] = useState("");
@@ -44,22 +44,22 @@ export default function Reunion() {
       title="Reuniones y Sesiones del Consejo"
       subtitle="Control de reuniones ordinarias/extraordinarias, quórum, asistencia, ODD y cierre formal"
       actions={
-        <>
-          <Link
-            to="/Notificacion"
-            className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-[#0a2558] text-xs font-semibold no-underline flex items-center gap-1.5"
-          >
-            <Bell className="w-3.5 h-3.5" /> Convocar WhatsApp/Email
-          </Link>
-          {puedeGestionar && (
+        puedeGestionar && (
+          <>
+            <Link
+              to="/Notificacion"
+              className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-[#0a2558] text-xs font-semibold no-underline flex items-center gap-1.5"
+            >
+              <Bell className="w-3.5 h-3.5" /> Convocar WhatsApp/Email
+            </Link>
             <Link
               to="/NuevaReunion"
               className="px-4 py-2 rounded-xl bg-[#154696] hover:bg-[#1d63dc] text-white text-xs font-semibold no-underline flex items-center gap-1.5"
             >
               <CalendarPlus className="w-4 h-4" /> Nueva Reunión
             </Link>
-          )}
-        </>
+          </>
+        )
       }
     >
       {mensaje && <div className="mb-4 p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-[#0a2558]">{mensaje}</div>}
@@ -139,12 +139,15 @@ export default function Reunion() {
                         >
                           <Edit className="w-3.5 h-3.5" />
                         </Link>
-                        <button
-                          onClick={() => handleEliminar(r.ID_Reunion)}
-                          className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {puedeEliminar && (
+                          <button
+                            onClick={() => handleEliminar(r.ID_Reunion)}
+                            className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold"
+                            title="Eliminar reunión"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </>
                     )}
                   </td>

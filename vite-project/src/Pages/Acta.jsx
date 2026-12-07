@@ -6,7 +6,7 @@ import api, { descargarArchivo, getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
 export default function Acta() {
-  const { puedeGestionar } = useAuth();
+  const { puedeGestionar, puedeAprobarActa, puedeEliminar } = useAuth();
   const [actas, setActas] = useState([]);
   const [mensaje, setMensaje] = useState("");
 
@@ -60,13 +60,15 @@ export default function Acta() {
       subtitle="Generación automática al cerrar sesión, aprobación en sesión siguiente, PDF institucional y Google Drive"
       actions={
         <>
-          <Link to="/Notificacion" className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-[#0a2558] text-xs font-semibold no-underline flex items-center gap-1">
-            <Bell className="w-3.5 h-3.5" /> Notificar
-          </Link>
           {puedeGestionar && (
-            <Link to="/NuevaActa" className="px-4 py-2 rounded-xl bg-[#154696] text-white text-xs font-semibold no-underline flex items-center gap-1.5">
-              <FilePlus className="w-4 h-4" /> Nueva Acta
-            </Link>
+            <>
+              <Link to="/Notificacion" className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-[#0a2558] text-xs font-semibold no-underline flex items-center gap-1">
+                <Bell className="w-3.5 h-3.5" /> Notificar
+              </Link>
+              <Link to="/NuevaActa" className="px-4 py-2 rounded-xl bg-[#154696] text-white text-xs font-semibold no-underline flex items-center gap-1.5">
+                <FilePlus className="w-4 h-4" /> Nueva Acta
+              </Link>
+            </>
           )}
         </>
       }
@@ -119,18 +121,23 @@ export default function Acta() {
                         </button>
                         {!a.aprobada && (
                           <>
-                            <button
-                              onClick={() => handleAprobar(a)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0a2558] text-white text-xs font-semibold"
-                            >
-                              <CheckCircle className="w-3.5 h-3.5" /> Aprobar
-                            </button>
-                            <Link to={`/EditarActa/${a.ID_Acta}`} className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs no-underline">
+                            {puedeAprobarActa && (
+                              <button
+                                onClick={() => handleAprobar(a)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0a2558] text-white text-xs font-semibold"
+                                title="Aprobar acta (Director o Administrador — RF-AC-04)"
+                              >
+                                <CheckCircle className="w-3.5 h-3.5" /> Aprobar
+                              </button>
+                            )}
+                            <Link to={`/EditarActa/${a.ID_Acta}`} className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs no-underline" title="Editar borrador">
                               <Edit className="w-3.5 h-3.5" />
                             </Link>
-                            <button onClick={() => handleEliminar(a.ID_Acta)} className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs">
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {puedeEliminar && (
+                              <button onClick={() => handleEliminar(a.ID_Acta)} className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs" title="Eliminar borrador">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </>
                         )}
                       </>

@@ -16,7 +16,7 @@ import api, { descargarArchivo, getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
 export default function Expediente() {
-  const { puedeGestionar } = useAuth();
+  const { puedeGestionar, puedeEliminar } = useAuth();
   const [expedientes, setExpedientes] = useState([]);
   const [q, setQ] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState("");
@@ -228,12 +228,15 @@ export default function Expediente() {
                         >
                           <Edit className="w-3.5 h-3.5" />
                         </Link>
-                        <button
-                          onClick={() => handleEliminar(e.ID_Expediente)}
-                          className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {puedeEliminar && (
+                          <button
+                            onClick={() => handleEliminar(e.ID_Expediente)}
+                            className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                            title="Eliminar expediente"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </>
                     )}
                   </td>
