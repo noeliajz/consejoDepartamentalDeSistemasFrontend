@@ -77,9 +77,9 @@ const RoutesView = () => {
       <Route path="/NuevaDisposicion" element={<ProtectedRoute roles={ROLES_GESTION}><NuevaDisposicion /></ProtectedRoute>} />
       <Route path="/EditarDisposicion/:id" element={<ProtectedRoute roles={ROLES_GESTION}><EditarDisposicion /></ProtectedRoute>} />
 
-      <Route path="/Consejero" element={<ProtectedRoute><Consejero /></ProtectedRoute>} />
-      <Route path="/NuevoConsejero" element={<ProtectedRoute roles={ROLES_GESTION}><NuevoConsejero /></ProtectedRoute>} />
-      <Route path="/EditarConsejero/:id" element={<ProtectedRoute roles={ROLES_GESTION}><EditarConsejero /></ProtectedRoute>} />
+      <Route path="/Consejero" element={<ProtectedRoute roles={ROLES_GESTION}><Consejero /></ProtectedRoute>} />
+      <Route path="/NuevoConsejero" element={<ProtectedRoute roles={["administrador"]}><NuevoConsejero /></ProtectedRoute>} />
+      <Route path="/EditarConsejero/:id" element={<ProtectedRoute roles={["administrador"]}><EditarConsejero /></ProtectedRoute>} />
       <Route path="/Constitucion" element={<ProtectedRoute><Constitucion /></ProtectedRoute>} />
 
       <Route path="/Notificacion" element={<ProtectedRoute roles={ROLES_GESTION}><Notificacion /></ProtectedRoute>} />

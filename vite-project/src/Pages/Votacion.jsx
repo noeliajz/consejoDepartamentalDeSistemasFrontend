@@ -16,7 +16,12 @@ export default function Votacion() {
 
   const cargarBase = async () => {
     try {
-      const [rT, rC] = await Promise.all([api.get("/temas"), api.get("/consejeros", { params: { estado: "activo" } })]);
+      const [rT, rC] = await Promise.all([
+        api.get("/temas"),
+        puedeGestionar
+          ? api.get("/consejeros", { params: { estado: "activo" } })
+          : Promise.resolve({ data: [] }),
+      ]);
       setTemas(rT.data || []);
       setConsejeros(rC.data || []);
       if (!selectedTema && rT.data?.length) setSelectedTema(String(rT.data[0].ID_Tema));

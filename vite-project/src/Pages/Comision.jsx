@@ -19,7 +19,7 @@ export default function Comision() {
     try {
       const [rC, rCons, rExp] = await Promise.all([
         api.get("/comisiones"),
-        api.get("/consejeros"),
+        puedeGestionar ? api.get("/consejeros") : Promise.resolve({ data: [] }),
         api.get("/expedientes"),
       ]);
       setComisiones(rC.data || []);

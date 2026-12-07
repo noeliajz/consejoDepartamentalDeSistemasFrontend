@@ -18,7 +18,7 @@ export default function VerReunion() {
     try {
       const [rReu, rCons, rComp] = await Promise.all([
         api.get(`/reuniones/${id}`),
-        api.get("/consejeros"),
+        puedeGestionar ? api.get("/consejeros") : Promise.resolve({ data: [] }),
         api.get(`/reuniones/${id}/comparativa`),
       ]);
       setReunion(rReu.data);
@@ -194,44 +194,62 @@ export default function VerReunion() {
               </span>
             </div>
             <div className="divide-y divide-blue-50 max-h-96 overflow-y-auto">
-              {consejeros
-                .filter((c) => c.estado !== "Baja")
-                .map((c) => {
-                  const est = mapaAsist[c.ID_Consejero];
-                  return (
-                    <div key={c.ID_Consejero} className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
-                      <div>
-                        <p className="font-semibold text-[#0a2558] m-0">{c.nombreCompleto}</p>
-                        <p className="text-slate-500 m-0 capitalize">{c.claustro} · {c.estado}</p>
+              {puedeGestionar ? (
+                consejeros
+                  .filter((c) => c.estado !== "Baja")
+                  .map((c) => {
+                    const est = mapaAsist[c.ID_Consejero];
+                    return (
+                      <div key={c.ID_Consejero} className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                        <div>
+                          <p className="font-semibold text-[#0a2558] m-0">{c.nombreCompleto}</p>
+                          <p className="text-slate-500 m-0 capitalize">{c.claustro} · {c.estado}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {est && (
+                            <span className="px-2 py-0.5 rounded-full bg-blue-100 text-[#0a2558] font-semibold capitalize">
+                              {est}
+                            </span>
+                          )}
+                          {!cerrada && (
+                            <>
+                              <button
+                                onClick={() => registrarAsistencia(c.ID_Consejero, "presente")}
+                                className="p-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-[#0a2558]"
+                                title="Marcar Presente"
+                              >
+                                <UserCheck className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => registrarAsistencia(c.ID_Consejero, "ausente")}
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                                title="Marcar Ausente"
+                              >
+                                <UserX className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        {est && (
-                          <span className="px-2 py-0.5 rounded-full bg-blue-100 text-[#0a2558] font-semibold capitalize">
-                            {est}
-                          </span>
-                        )}
-                        {puedeGestionar && !cerrada && (
-                          <>
-                            <button
-                              onClick={() => registrarAsistencia(c.ID_Consejero, "presente")}
-                              className="p-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-[#0a2558]"
-                              title="Marcar Presente"
-                            >
-                              <UserCheck className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => registrarAsistencia(c.ID_Consejero, "ausente")}
-                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
-                              title="Marcar Ausente"
-                            >
-                              <UserX className="w-4 h-4" />
-                            </button>
-                          </>
-                        )}
-                      </div>
+                    );
+                  })
+              ) : (reunion.asistencias || []).length === 0 ? (
+                <p className="p-4 text-xs text-slate-500 m-0">Aún no se registró asistencia para esta sesión.</p>
+              ) : (
+                reunion.asistencias.map((a) => (
+                  <div key={a.ID_Asistencia || a.ID_Consejero} className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <p className="font-semibold text-[#0a2558] m-0">
+                        {a.nombre} {a.apellido}
+                      </p>
+                      <p className="text-slate-500 m-0 capitalize">{a.claustro || "Consejero"}</p>
                     </div>
-                  );
-                })}
+                    <span className="px-2 py-0.5 rounded-full bg-blue-100 text-[#0a2558] font-semibold capitalize">
+                      {a.estado}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 

@@ -58,6 +58,10 @@ export const AuthProvider = ({ children }) => {
   const esSecretaria = rol === "secretaria";
   const esConsejero = rol === "consejero";
   const puedeGestionar = ["administrador", "director", "secretaria"].includes(rol);
+  const puedeAprobarActa = ["administrador", "director"].includes(rol);
+  const puedeEliminar = ["administrador", "secretaria"].includes(rol);
+  const puedeGestionarConsejeros = rol === "administrador";
+  const puedeVerConsejeros = ["administrador", "director", "secretaria"].includes(rol);
 
   return (
     <AuthContext.Provider
@@ -72,6 +76,10 @@ export const AuthProvider = ({ children }) => {
         esSecretaria,
         esConsejero,
         puedeGestionar,
+        puedeAprobarActa,
+        puedeEliminar,
+        puedeGestionarConsejeros,
+        puedeVerConsejeros,
         iniciarSesion,
         cerrarSesion,
       }}
