@@ -52,6 +52,14 @@ export default function Votacion() {
   const emitirVoto = async (e) => {
     e.preventDefault();
     setMensaje("");
+    if (!selectedTema) {
+      setMensaje("Debe seleccionar un tema del Orden del Día para votar.");
+      return;
+    }
+    if (!esConsejero && !idConsejeroVoto) {
+      setMensaje("Debe seleccionar el consejero que emite el voto.");
+      return;
+    }
     try {
       const payload = { ID_Tema: Number(selectedTema), voto };
       if (!esConsejero && idConsejeroVoto) payload.ID_Consejero = Number(idConsejeroVoto);
@@ -78,8 +86,14 @@ export default function Votacion() {
   };
 
   const eliminarVoto = async (idVot) => {
+    const motivo = window.prompt("Ingresá el motivo de eliminación del voto (RF-VOT-03):");
+    if (motivo === null) return;
+    if (!motivo.trim() || motivo.trim().length < 3) {
+      alert("Debe indicar un motivo válido (mínimo 3 caracteres) para eliminar el registro de votación.");
+      return;
+    }
     try {
-      await api.delete(`/votaciones/${idVot}`);
+      await api.delete(`/votaciones/${idVot}`, { params: { motivo: motivo.trim() } });
       cargarResultado(selectedTema);
     } catch (err) {
       alert(getErrorMessage(err));

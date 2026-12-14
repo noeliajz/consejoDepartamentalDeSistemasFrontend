@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FilePlus, CheckCircle, FileDown, CloudUpload, Edit, Trash2, Bell } from "lucide-react";
+import { FilePlus, CheckCircle, FileDown, CloudUpload, CloudOff, Edit, Trash2, Bell } from "lucide-react";
 import LayoutAdmin from "../Components/LayoutAdmin";
 import api, { descargarArchivo, getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
@@ -38,6 +38,17 @@ export default function Acta() {
     try {
       const res = await api.post(`/actas-reunion/${id}/drive`);
       setMensaje(res.data?.driveUrl ? `Acta subida a Drive: ${res.data.driveUrl}` : "PDF del acta guardado en almacenamiento local.");
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
+
+  const handleEliminarDrive = async (a) => {
+    if (!window.confirm(`¿Eliminar el PDF del Acta N° ${a.numeroActa} de Google Drive? El estado en el sistema no cambiará (RF-AC-07).`)) return;
+    try {
+      await api.delete(`/actas-reunion/${a.ID_Acta}/drive`);
+      setMensaje(`Acta N° ${a.numeroActa} desvinculada de Google Drive.`);
       cargar();
     } catch (err) {
       alert(getErrorMessage(err));
@@ -114,11 +125,25 @@ export default function Acta() {
                       <>
                         <button
                           onClick={() => handleDrive(a.ID_Acta)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 text-[#0a2558] text-xs font-semibold"
-                          title="Subir a Drive"
+                          disabled={!a.aprobada}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold ${
+                            a.aprobada
+                              ? "bg-sky-50 text-[#0a2558] hover:bg-sky-100"
+                              : "bg-slate-100 text-slate-400 cursor-not-allowed"
+                          }`}
+                          title={a.aprobada ? "Subir acta aprobada a Drive (RF-AC-06)" : "Solo se pueden subir a Drive actas en estado Aprobada (RF-AC-06)"}
                         >
                           <CloudUpload className="w-3.5 h-3.5" />
                         </button>
+                        {a.drive_file_id && (
+                          <button
+                            onClick={() => handleEliminarDrive(a)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 text-amber-800 text-xs font-semibold"
+                            title="Eliminar de Google Drive (RF-AC-07)"
+                          >
+                            <CloudOff className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         {!a.aprobada && (
                           <>
                             {puedeAprobarActa && (

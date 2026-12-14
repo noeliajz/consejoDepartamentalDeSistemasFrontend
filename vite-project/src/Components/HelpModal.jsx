@@ -67,9 +67,76 @@ const AYUDA_POR_RUTA = {
   "/Consejero": {
     titulo: "Consejeros y Licencias",
     pasos: [
-      "Consultá el padrón de consejeros titulares y suplentes por claustro, su estado efectivo y conteo de faltas (límite: 3 consecutivas / 5 alternadas).",
-      "Registrá licencias con fecha de inicio, fin y motivo para justificar automáticamente inasistencias durante ese período.",
+      "Consultá el padrón de consejeros titulares y suplentes por claustro, su estado efectivo y conteo de faltas (límite art. 12: 3 consecutivas / 5 alternadas).",
+      "Registrá licencias con fecha de inicio, fin y motivo para justificar automáticamente inasistencias y activar un suplente disponible del mismo claustro.",
       "Podés cerrar mandatos finalizados o recalcular faltas para activar suplentes disponibles.",
+    ],
+  },
+  "/Trazabilidad": {
+    titulo: "Trazabilidad Histórica de Expedientes",
+    pasos: [
+      "Buscá cualquier expediente por código o seleccionándolo de la lista para ver su línea de tiempo completa.",
+      "Visualizá cambios de estado, usuarios responsables, dictámenes de comisión y archivos adjuntos.",
+      "Exportá el informe completo de trazabilidad en formato PDF o Excel institucional.",
+    ],
+  },
+  "/Reporte": {
+    titulo: "Reportes y Estadísticas del Consejo",
+    pasos: [
+      "Filtrá métricas por año, mes, comisión, reunión o porcentaje mínimo de asistencia.",
+      "Revisá indicadores de consejeros (asistencia, licencias, votos emitidos), comisiones (dictámenes y tiempo promedio) y sesiones.",
+      "Descargá reportes consolidados en PDF, Excel (XLSX) o CSV, o subilos a Google Drive.",
+    ],
+  },
+  "/Constitucion": {
+    titulo: "Constitución del Consejo y Actas de Proclamación",
+    pasos: [
+      "Controlá la integración reglamentaria de 11 miembros titulares: 1 Director, 5 Docentes, 3 Estudiantes y 2 Graduados.",
+      "Usá el selector interactivo de miembros por claustro al crear una nueva constitución (cierra automáticamente la anterior tras confirmación).",
+      "Registrá y descargá en PDF las Actas de Proclamación vinculadas a cada período.",
+    ],
+  },
+  "/TemarioProvisorio": {
+    titulo: "Temario Provisorio y Orden del Día",
+    pasos: [
+      "Cargá temas provisorios o filtralos por categoría (Docente, Estudiante, Otros, General).",
+      "Reordená puntos antes del inicio de sesión; cualquier modificación del ODD notifica automáticamente a los consejeros citados.",
+      "Exportá el Orden del Día en formato PDF oficial desde el detalle de cada reunión.",
+    ],
+  },
+  "/Auditoria": {
+    titulo: "Auditoría del Sistema y Parámetros Operativos",
+    pasos: [
+      "Consultá el registro cronológico inmutable de acciones críticas filtrando por entidad, acción y rango de fechas.",
+      "Como Administrador, ajustá parámetros operativos (umbrales art. 12, días hábiles de citación, formatos y tamaño máximo de adjuntos).",
+    ],
+  },
+  "/Usuario": {
+    titulo: "Gestión de Usuarios y Roles (RBAC)",
+    pasos: [
+      "Creá cuentas asignando rol (Administrador, Director, Secretaría o Consejero); el sistema envía un correo de bienvenida automático con acceso al manual.",
+      "Desbloqueá cuentas bloqueadas tras 3 intentos fallidos y gestioná bajas lógicas preservando la retención histórica de 10 años.",
+    ],
+  },
+  "/PythonDrive": {
+    titulo: "Repositorio Google Drive Institucional",
+    pasos: [
+      "Subí documentos oficiales en formatos permitidos (PDF, DOCX, XLSX, JPG, PNG) de hasta 10 MB.",
+      "Creá documentos de Google Docs o planillas de Google Sheets directamente en la carpeta institucional del Consejo.",
+    ],
+  },
+  "/Login": {
+    titulo: "Ayuda de Inicio de Sesión",
+    pasos: [
+      "Ingresá tu correo institucional registrado y contraseña. Luego de 3 intentos fallidos consecutivos, la cuenta se bloquea por seguridad.",
+      "Si olvidaste tu contraseña, usá '¿Olvidaste tu contraseña?' para recibir un enlace y código de recuperación válido por 30 minutos.",
+    ],
+  },
+  "/Registro": {
+    titulo: "Ayuda de Registro de Consejero",
+    pasos: [
+      "Completá tus datos personales, claustro y carácter. La contraseña debe tener mínimo 8 caracteres con mayúscula, minúscula, número y símbolo.",
+      "Para completar el alta debés aceptar el Consentimiento Informado de Datos Personales (Ley 27.457). Las cuentas públicas se crean con rol Consejero.",
     ],
   },
 };

@@ -1,8 +1,20 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { HelpCircle } from "lucide-react";
 import api, { getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import logoUtn from "../assets/logo.png";
+import { CharCounter, FieldError, inputClass } from "../Components/FormFieldFeedback";
+import HelpModal from "../Components/HelpModal";
+import {
+  LIMITS,
+  extractApiFieldErrors,
+  hasErrors,
+  validateEmail,
+  validateName,
+  validatePasswordPolicy,
+  validatePhone,
+} from "../utils/validators";
 
 export default function Registro() {
   const navigate = useNavigate();
@@ -16,29 +28,57 @@ export default function Registro() {
     tipo: "titular",
     password: "",
     confirmPassword: "",
+    consentimientoDatos: false,
   });
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const validarCampo = (name, value, nextForm = form) => {
+    let msg = "";
+    if (name === "nombre") msg = validateName(value, "Nombre", true, LIMITS.nombre);
+    else if (name === "apellido") msg = validateName(value, "Apellido", true, LIMITS.apellido);
+    else if (name === "mail") msg = validateEmail(value, true);
+    else if (name === "celular") msg = validatePhone(value, false);
+    else if (name === "password") msg = validatePasswordPolicy(value, true);
+    else if (name === "confirmPassword") {
+      if (!value) msg = "Debe confirmar su contraseña.";
+      else if (value !== nextForm.password) msg = "Las contraseñas no coinciden.";
+    } else if (name === "consentimientoDatos") {
+      if (!value) msg = "Debe aceptar el consentimiento informado (Ley 27.457).";
+    }
+    setFieldErrors((prev) => ({ ...prev, [name]: msg }));
+    return msg;
+  };
+
   const handleChange = (e) => {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    const nextForm = { ...form, [name]: value };
+    setForm(nextForm);
+    validarCampo(name, value, nextForm);
+    if (name === "password" && nextForm.confirmPassword) {
+      validarCampo("confirmPassword", nextForm.confirmPassword, nextForm);
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    if (!form.nombre.trim() || !form.apellido.trim() || !form.mail.trim() || !form.password) {
-      setError("Todos los campos obligatorios deben completarse.");
+    const errs = {
+      nombre: validarCampo("nombre", form.nombre),
+      apellido: validarCampo("apellido", form.apellido),
+      mail: validarCampo("mail", form.mail),
+      celular: validarCampo("celular", form.celular),
+      password: validarCampo("password", form.password),
+      confirmPassword: validarCampo("confirmPassword", form.confirmPassword),
+      consentimientoDatos: validarCampo("consentimientoDatos", form.consentimientoDatos),
+    };
+    if (hasErrors(errs)) {
+      setError("Revisá los campos marcados en rojo antes de continuar.");
       return;
     }
-    if (form.password.length < 6) {
-      setError("La contraseña debe tener al menos 6 caracteres.");
-      return;
-    }
-    if (form.password !== form.confirmPassword) {
-      setError("Las contraseñas no coinciden.");
-      return;
-    }
+
     try {
       setLoading(true);
       const res = await api.post("/auth/register", {
@@ -49,10 +89,12 @@ export default function Registro() {
         claustro: form.claustro,
         tipo: form.tipo,
         password: form.password,
+        consentimientoDatos: form.consentimientoDatos,
       });
       iniciarSesion(res.data.token, res.data.usuario);
       navigate("/Dashboard");
     } catch (err) {
+      setFieldErrors((prev) => ({ ...prev, ...extractApiFieldErrors(err) }));
       setError(getErrorMessage(err, "Error al registrarse."));
     } finally {
       setLoading(false);
@@ -72,31 +114,41 @@ export default function Registro() {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-3.5">
+        <form onSubmit={handleSubmit} noValidate className="p-6 space-y-3.5">
           {error && (
-            <div className="bg-blue-50 border border-blue-300 text-[#0a2558] text-xs font-medium rounded-xl p-3">
+            <div className="bg-red-50 border border-red-300 text-red-900 text-xs font-medium rounded-xl p-3">
               {error}
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Nombre *</label>
+              <div className="flex justify-between items-center mb-1">
+                <label className="text-xs font-semibold text-slate-700">Nombre *</label>
+                <CharCounter value={form.nombre} max={LIMITS.nombre} />
+              </div>
               <input
                 name="nombre"
+                maxLength={LIMITS.nombre}
                 value={form.nombre}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#154696] outline-none text-sm"
+                className={inputClass(fieldErrors.nombre)}
               />
+              <FieldError message={fieldErrors.nombre} />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Apellido *</label>
+              <div className="flex justify-between items-center mb-1">
+                <label className="text-xs font-semibold text-slate-700">Apellido *</label>
+                <CharCounter value={form.apellido} max={LIMITS.apellido} />
+              </div>
               <input
                 name="apellido"
+                maxLength={LIMITS.apellido}
                 value={form.apellido}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#154696] outline-none text-sm"
+                className={inputClass(fieldErrors.apellido)}
               />
+              <FieldError message={fieldErrors.apellido} />
             </div>
           </div>
 
@@ -106,26 +158,31 @@ export default function Registro() {
               <input
                 type="email"
                 name="mail"
+                maxLength={LIMITS.mail}
                 value={form.mail}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#154696] outline-none text-sm"
+                placeholder="usuario@frt.utn.edu.ar"
+                className={inputClass(fieldErrors.mail)}
               />
+              <FieldError message={fieldErrors.mail} />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Celular (WhatsApp)</label>
               <input
                 name="celular"
+                maxLength={LIMITS.celular}
                 value={form.celular}
                 onChange={handleChange}
                 placeholder="3815123456"
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#154696] outline-none text-sm"
+                className={inputClass(fieldErrors.celular)}
               />
+              <FieldError message={fieldErrors.celular} />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Claustro</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Claustro *</label>
               <select
                 name="claustro"
                 value={form.claustro}
@@ -139,7 +196,7 @@ export default function Registro() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Carácter</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Carácter *</label>
               <select
                 name="tipo"
                 value={form.tipo}
@@ -158,21 +215,50 @@ export default function Registro() {
               <input
                 type="password"
                 name="password"
+                maxLength={LIMITS.passwordMax}
                 value={form.password}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#154696] outline-none text-sm"
+                placeholder="Mín. 8 car., Mayús, núm, símbolo"
+                className={inputClass(fieldErrors.password)}
               />
+              <FieldError message={fieldErrors.password} />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Confirmar contraseña *</label>
               <input
                 type="password"
                 name="confirmPassword"
+                maxLength={LIMITS.passwordMax}
                 value={form.confirmPassword}
                 onChange={handleChange}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#154696] outline-none text-sm"
+                className={inputClass(fieldErrors.confirmPassword)}
               />
+              <FieldError message={fieldErrors.confirmPassword} />
             </div>
+          </div>
+          <p className="text-[11px] text-slate-500 m-0">
+            Política de seguridad (RNF-SEG-01): mínimo 8 caracteres, incluyendo mayúscula, minúscula, número y símbolo (ej. UtnFrt2026!).
+          </p>
+
+          <div className={`p-3 rounded-xl border ${fieldErrors.consentimientoDatos ? "border-red-400 bg-red-50/40" : "border-blue-100 bg-blue-50/40"}`}>
+            <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.consentimientoDatos}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  const nextForm = { ...form, consentimientoDatos: checked };
+                  setForm(nextForm);
+                  validarCampo("consentimientoDatos", checked, nextForm);
+                }}
+                className="mt-0.5"
+              />
+              <span>
+                Acepto el tratamiento institucional de mis datos personales conforme a la{" "}
+                <strong>Ley 27.457 de Protección de Datos Personales</strong> (RNF-LEGAL-01) y tomo conocimiento de mis derechos de portabilidad y anonimización. *
+              </span>
+            </label>
+            <FieldError message={fieldErrors.consentimientoDatos} />
           </div>
 
           <button
@@ -183,14 +269,24 @@ export default function Registro() {
             {loading ? "Creando cuenta..." : "Registrarme"}
           </button>
 
-          <p className="text-center text-xs text-slate-500 m-0">
-            ¿Ya tenés usuario?{" "}
-            <Link to="/Login" className="text-[#154696] font-semibold hover:underline">
-              Iniciar sesión
-            </Link>
-          </p>
+          <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
+            <span>
+              ¿Ya tenés usuario?{" "}
+              <Link to="/Login" className="text-[#154696] font-semibold hover:underline">
+                Iniciar sesión
+              </Link>
+            </span>
+            <button
+              type="button"
+              onClick={() => setHelpOpen(true)}
+              className="inline-flex items-center gap-1 text-slate-500 hover:text-[#154696]"
+            >
+              <HelpCircle className="w-3.5 h-3.5" /> Ayuda
+            </button>
+          </div>
         </form>
       </div>
+      {helpOpen && <HelpModal pathname="/Registro" onClose={() => setHelpOpen(false)} />}
     </div>
   );
 }

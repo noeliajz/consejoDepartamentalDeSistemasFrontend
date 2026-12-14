@@ -3,21 +3,27 @@ import { ArrowUp, ArrowDown, PlusCircle, Trash2 } from "lucide-react";
 import LayoutAdmin from "../Components/LayoutAdmin";
 import api, { getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { CharCounter, FieldError, inputClass } from "../Components/FormFieldFeedback";
+import { LIMITS, hasErrors, validateDate, validateText } from "../utils/validators";
 
 export default function TemarioProvisorio() {
   const { puedeGestionar, puedeEliminar } = useAuth();
   const [temas, setTemas] = useState([]);
+  const [categoriaFiltro, setCategoriaFiltro] = useState("");
   const [form, setForm] = useState({
     descripcion: "",
     categoria: "docente",
     despacho: "Pendiente",
     fechaIngreso: new Date().toISOString().slice(0, 10),
   });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [mensaje, setMensaje] = useState("");
 
   const cargar = async () => {
     try {
-      const res = await api.get("/temas");
+      const res = await api.get("/temas", {
+        params: { categoria: categoriaFiltro || undefined },
+      });
       setTemas(res.data || []);
     } catch (err) {
       setMensaje(getErrorMessage(err));
@@ -26,17 +32,25 @@ export default function TemarioProvisorio() {
 
   useEffect(() => {
     cargar();
-  }, []);
+  }, [categoriaFiltro]);
 
   const crearTema = async (e) => {
     e.preventDefault();
-    if (!form.descripcion.trim()) {
-      setMensaje("La descripción del tema es obligatoria.");
-      return;
-    }
+    const errs = {
+      descripcion: validateText(form.descripcion, "Descripción del tema", {
+        required: true,
+        min: 3,
+        max: LIMITS.temaDescripcion,
+      }),
+      fechaIngreso: validateDate(form.fechaIngreso, "Fecha de ingreso", { required: true }),
+    };
+    setFieldErrors(errs);
+    if (hasErrors(errs)) return;
+
     try {
-      await api.post("/temas", form);
+      await api.post("/temas", { ...form, descripcion: form.descripcion.trim() });
       setForm({ ...form, descripcion: "" });
+      setFieldErrors({});
       setMensaje("Tema provisorio cargado.");
       cargar();
     } catch (err) {
@@ -87,11 +101,31 @@ export default function TemarioProvisorio() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {puedeGestionar && (
-          <form onSubmit={crearTema} className="lg:col-span-4 bg-white rounded-2xl border border-blue-100 p-5 space-y-3 shadow-xs h-fit">
+          <form onSubmit={crearTema} noValidate className="lg:col-span-4 bg-white rounded-2xl border border-blue-100 p-5 space-y-3 shadow-xs h-fit">
             <h3 className="text-sm font-bold text-[#0a2558] flex items-center gap-1.5 m-0">
               <PlusCircle className="w-4 h-4 text-[#154696]" /> Agregar Tema al Temario
             </h3>
-            <textarea rows={3} placeholder="Descripción del tema *" value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <div>
+              <div className="flex justify-between mb-1">
+                <label className="text-xs font-semibold text-slate-700">Descripción *</label>
+                <CharCounter value={form.descripcion} max={LIMITS.temaDescripcion} />
+              </div>
+              <textarea
+                rows={3}
+                maxLength={LIMITS.temaDescripcion}
+                placeholder="Descripción del tema *"
+                value={form.descripcion}
+                onChange={(e) => {
+                  setForm({ ...form, descripcion: e.target.value });
+                  setFieldErrors((p) => ({
+                    ...p,
+                    descripcion: validateText(e.target.value, "Descripción", { required: true, min: 3, max: LIMITS.temaDescripcion }),
+                  }));
+                }}
+                className={inputClass(fieldErrors.descripcion)}
+              />
+              <FieldError message={fieldErrors.descripcion} />
+            </div>
             <select value={form.categoria} onChange={(e) => setForm({ ...form, categoria: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
               <option value="docente">Docente</option>
               <option value="estudiante">Estudiante</option>
@@ -102,7 +136,18 @@ export default function TemarioProvisorio() {
               <option value="Pendiente">Pendiente</option>
               <option value="Despacho">Con Despacho</option>
             </select>
-            <input type="date" value={form.fechaIngreso} onChange={(e) => setForm({ ...form, fechaIngreso: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <div>
+              <input
+                type="date"
+                value={form.fechaIngreso}
+                onChange={(e) => {
+                  setForm({ ...form, fechaIngreso: e.target.value });
+                  setFieldErrors((p) => ({ ...p, fechaIngreso: validateDate(e.target.value, "Fecha", { required: true }) }));
+                }}
+                className={inputClass(fieldErrors.fechaIngreso)}
+              />
+              <FieldError message={fieldErrors.fechaIngreso} />
+            </div>
             <button type="submit" className="w-full py-2.5 rounded-xl bg-[#154696] text-white text-xs font-semibold">
               Cargar Tema
             </button>
@@ -110,11 +155,23 @@ export default function TemarioProvisorio() {
         )}
 
         <div className={`${puedeGestionar ? "lg:col-span-8" : "lg:col-span-12"} bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden`}>
-          <div className="px-5 py-3.5 bg-[#0a2558] text-white flex justify-between items-center">
+          <div className="px-5 py-3.5 bg-[#0a2558] text-white flex flex-wrap justify-between items-center gap-2">
             <span className="text-sm font-bold">Temas Registrados ({temas.length})</span>
-            <span className="text-xs text-sky-200">
-              Con Despacho: {temas.filter((t) => t.despacho === "Despacho").length}
-            </span>
+            <div className="flex items-center gap-2">
+              <select
+                value={categoriaFiltro}
+                onChange={(e) => setCategoriaFiltro(e.target.value)}
+                className="px-2.5 py-1 rounded-lg bg-white text-[#0a2558] text-xs font-semibold"
+              >
+                <option value="">Todas las categorías</option>
+                <option value="docente">Docentes</option>
+                <option value="estudiante">Estudiantes</option>
+                <option value="otros">Otros</option>
+              </select>
+              <span className="text-xs text-sky-200">
+                Con Despacho: {temas.filter((t) => t.despacho === "Despacho").length}
+              </span>
+            </div>
           </div>
           <div className="divide-y divide-blue-50">
             {temas.map((t, idx) => (

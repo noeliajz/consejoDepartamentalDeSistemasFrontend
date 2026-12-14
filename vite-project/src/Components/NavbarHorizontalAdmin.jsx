@@ -25,6 +25,7 @@ import {
 import logoUtn from "../assets/logo.png";
 import { useAuth } from "../context/AuthContext";
 import HelpModal from "./HelpModal";
+import PrivacidadModal from "./PrivacidadModal";
 
 const ROLE_LABELS = {
   administrador: { label: "Administrador", badge: "bg-sky-400/20 text-sky-200 border-sky-400/40" },
@@ -231,7 +232,15 @@ export default function NavbarHorizontalAdmin() {
   const [openDropdown, setOpenDropdown] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [privOpen, setPrivOpen] = useState(false);
   const navRef = useRef(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get("ayuda") === "1") {
+      setHelpOpen(true);
+    }
+  }, [location.search]);
 
   useEffect(() => {
     const handler = (e) => {
@@ -368,6 +377,16 @@ export default function NavbarHorizontalAdmin() {
           <div className="hidden lg:flex items-center gap-1.5 2xl:gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => setPrivOpen(true)}
+              className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-emerald-200 text-xs font-medium whitespace-nowrap transition-colors"
+              title="Privacidad y Datos Personales (Ley 27.457)"
+              aria-label="Privacidad"
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setHelpOpen(true)}
               className="flex items-center gap-1.5 px-2 2xl:px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-sky-100 text-xs font-medium whitespace-nowrap transition-colors"
               title="Ayuda contextual (RNF-USAB-02)"
@@ -409,6 +428,16 @@ export default function NavbarHorizontalAdmin() {
 
           {/* Botones Mobile (< lg) */}
           <div className="flex lg:hidden items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPrivOpen(true)}
+              className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-emerald-200 text-xs font-medium whitespace-nowrap transition-colors"
+              title="Privacidad y Datos Personales (Ley 27.457)"
+              aria-label="Privacidad"
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+            </button>
+
             <button
               type="button"
               onClick={() => setHelpOpen(true)}
@@ -479,6 +508,7 @@ export default function NavbarHorizontalAdmin() {
       </header>
 
       {helpOpen && <HelpModal pathname={location.pathname} onClose={() => setHelpOpen(false)} />}
+      {privOpen && <PrivacidadModal onClose={() => setPrivOpen(false)} />}
     </>
   );
 }
