@@ -3,11 +3,14 @@ import { ShieldCheck, Save } from "lucide-react";
 import LayoutAdmin from "../Components/LayoutAdmin";
 import api, { getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { FieldError, inputClass } from "../Components/FormFieldFeedback";
+import { LIMITS } from "../utils/validators";
 
 export default function Auditoria() {
   const { esAdmin } = useAuth();
   const [logs, setLogs] = useState([]);
   const [params, setParams] = useState([]);
+  const [paramErrors, setParamErrors] = useState({});
   const [entidad, setEntidad] = useState("");
   const [mensaje, setMensaje] = useState("");
 
@@ -28,11 +31,51 @@ export default function Auditoria() {
     cargar();
   }, [entidad]);
 
+  const validarParametro = (p) => {
+    const val = String(p.valor ?? "").trim();
+    if (!val) return "El valor es obligatorio.";
+    if (val.length > LIMITS.parametroValor) return `Máximo ${LIMITS.parametroValor} caracteres.`;
+    if (p.tipoDato === "int") {
+      if (!/^\d+$/.test(val)) return "Debe ser un número entero positivo.";
+      const n = Number(val);
+      if (n < 1 || n > 365) return "El valor debe estar entre 1 y 365.";
+    } else if (p.tipoDato === "json") {
+      try {
+        JSON.parse(val);
+      } catch {
+        return "Debe ser un objeto JSON válido.";
+      }
+    } else if (p.clave === "formatos_adjuntos_permitidos") {
+      const exts = val.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+      if (!exts.length || exts.some((e) => !/^[a-z0-9]{2,10}$/.test(e))) {
+        return "Ingresá extensiones separadas por coma (ej. pdf,docx,xlsx,jpg,png).";
+      }
+    }
+    return "";
+  };
+
   const updateParamLocal = (clave, valor) => {
-    setParams((prev) => prev.map((p) => (p.clave === clave ? { ...p, valor } : p)));
+    setParams((prev) =>
+      prev.map((p) => {
+        if (p.clave !== clave) return p;
+        const nextP = { ...p, valor };
+        setParamErrors((pe) => ({ ...pe, [clave]: validarParametro(nextP) }));
+        return nextP;
+      })
+    );
   };
 
   const guardarParametros = async () => {
+    const errs = {};
+    for (const p of params) {
+      const e = validarParametro(p);
+      if (e) errs[p.clave] = e;
+    }
+    setParamErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      setMensaje("Corregí los parámetros con error antes de guardar.");
+      return;
+    }
     try {
       await api.put("/parametros", { parametros: params });
       setMensaje("Parámetros operativos guardados correctamente.");
@@ -75,10 +118,12 @@ export default function Auditoria() {
                 <p className="text-[11px] text-slate-500 mt-0.5 mb-2">{p.descripcion}</p>
                 <input
                   disabled={!esAdmin}
+                  maxLength={LIMITS.parametroValor}
                   value={p.valor}
                   onChange={(e) => updateParamLocal(p.clave, e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm"
+                  className={inputClass(paramErrors[p.clave], "bg-white py-1.5")}
                 />
+                <FieldError message={paramErrors[p.clave]} />
               </div>
             ))}
           </div>

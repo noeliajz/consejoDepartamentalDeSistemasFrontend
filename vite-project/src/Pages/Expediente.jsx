@@ -6,6 +6,7 @@ import {
   GitBranch,
   Upload,
   CloudUpload,
+  CloudOff,
   RotateCcw,
   Trash2,
   Edit,
@@ -14,26 +15,49 @@ import {
 import LayoutAdmin from "../Components/LayoutAdmin";
 import api, { descargarArchivo, getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { CharCounter, FieldError, inputClass } from "../Components/FormFieldFeedback";
+import {
+  ALLOWED_FILE_EXTENSIONS,
+  LIMITS,
+  MAX_FILE_SIZE_MB,
+  validateDateRange,
+  validateFileUpload,
+  validateText,
+} from "../utils/validators";
 
 export default function Expediente() {
   const { puedeGestionar, puedeEliminar } = useAuth();
   const [expedientes, setExpedientes] = useState([]);
+  const [comisiones, setComisiones] = useState([]);
   const [q, setQ] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState("");
   const [categoriaFiltro, setCategoriaFiltro] = useState("");
+  const [comisionFiltro, setComisionFiltro] = useState("");
+  const [desdeFiltro, setDesdeFiltro] = useState("");
+  const [hastaFiltro, setHastaFiltro] = useState("");
+  const [filtroError, setFiltroError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [modalReingreso, setModalReingreso] = useState(null);
   const [motivoReingreso, setMotivoReingreso] = useState("");
+  const [motivoError, setMotivoError] = useState("");
   const [archivoModal, setArchivoModal] = useState(null);
   const [fileToUpload, setFileToUpload] = useState(null);
+  const [fileError, setFileError] = useState("");
 
   const cargar = async () => {
+    const errRango = validateDateRange(desdeFiltro, hastaFiltro, "La fecha 'Desde' no puede ser posterior a 'Hasta'.");
+    setFiltroError(errRango);
+    if (errRango) return;
+
     try {
       const res = await api.get("/expedientes", {
         params: {
-          q: q || undefined,
+          q: q.trim() || undefined,
           estado: estadoFiltro || undefined,
           categoria: categoriaFiltro || undefined,
+          ID_Comision: comisionFiltro || undefined,
+          desde: desdeFiltro || undefined,
+          hasta: hastaFiltro || undefined,
         },
       });
       setExpedientes(res.data || []);
@@ -43,27 +67,47 @@ export default function Expediente() {
   };
 
   useEffect(() => {
+    api.get("/comisiones").then((r) => setComisiones(r.data || [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     cargar();
-  }, [estadoFiltro, categoriaFiltro]);
+  }, [estadoFiltro, categoriaFiltro, comisionFiltro]);
 
   const handleReingresar = async (e) => {
     e.preventDefault();
+    const errM = validateText(motivoReingreso, "Motivo / informe de reingreso", {
+      required: true,
+      min: 5,
+      max: LIMITS.motivoReingreso,
+    });
+    setMotivoError(errM);
+    if (errM) return;
+
     try {
-      await api.post(`/expedientes/${modalReingreso.ID_Expediente}/reingresar`, {
-        motivo: motivoReingreso || "Reingreso con nueva documentación",
+      const res = await api.post(`/expedientes/${modalReingreso.ID_Expediente}/reingresar`, {
+        motivo: motivoReingreso.trim(),
       });
       setModalReingreso(null);
       setMotivoReingreso("");
-      setMensaje("Expediente reingresado correctamente.");
+      setMotivoError("");
+      setMensaje(
+        res.data?.nomenclatura_reingreso
+          ? `Expediente reingresado bajo nomenclatura: ${res.data.nomenclatura_reingreso}.`
+          : "Expediente reingresado correctamente."
+      );
       cargar();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setMotivoError(getErrorMessage(err));
     }
   };
 
   const handleSubirAdjunto = async (e) => {
     e.preventDefault();
-    if (!fileToUpload) return;
+    const errF = validateFileUpload(fileToUpload);
+    setFileError(errF);
+    if (errF) return;
+
     try {
       const fd = new FormData();
       fd.append("file", fileToUpload);
@@ -71,10 +115,11 @@ export default function Expediente() {
       await api.post(`/expedientes/${archivoModal.ID_Expediente}/adjuntos`, fd);
       setArchivoModal(null);
       setFileToUpload(null);
+      setFileError("");
       setMensaje("Archivo adjuntado correctamente.");
       cargar();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setFileError(getErrorMessage(err));
     }
   };
 
@@ -82,6 +127,17 @@ export default function Expediente() {
     try {
       const res = await api.post(`/expedientes/${id}/drive`);
       setMensaje(res.data?.driveUrl ? `Subido a Drive: ${res.data.driveUrl}` : "Ficha PDF guardada en almacenamiento local (Drive sin autenticar).");
+      cargar();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
+
+  const handleEliminarDrive = async (e) => {
+    if (!window.confirm(`¿Eliminar el archivo de Google Drive del expediente ${e.numeroExpediente}? El registro en el sistema se conservará (RF-EXP-09).`)) return;
+    try {
+      await api.delete(`/expedientes/${e.ID_Expediente}/drive`);
+      setMensaje("Archivo eliminado de Google Drive (registro preservado en base de datos).");
       cargar();
     } catch (err) {
       alert(getErrorMessage(err));
@@ -101,7 +157,7 @@ export default function Expediente() {
   return (
     <LayoutAdmin
       title="Gestión de Expedientes"
-      subtitle="Registro, derivación a comisiones, adjuntos digitales, reingreso y trazabilidad completa"
+      subtitle="Registro, derivación a comisiones, adjuntos digitales (PDF/DOCX/XLSX/JPG/PNG máx. 10 MB), reingreso y trazabilidad completa"
       actions={
         puedeGestionar && (
           <Link
@@ -115,36 +171,48 @@ export default function Expediente() {
     >
       {mensaje && <div className="mb-4 p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs font-semibold text-[#0a2558]">{mensaje}</div>}
 
-      {/* Filtros */}
-      <div className="bg-white rounded-2xl border border-blue-100 p-4 mb-5 flex flex-wrap gap-3 items-center">
-        <div className="flex items-center gap-2 border border-slate-300 rounded-xl px-3 py-2 flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 text-slate-400" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && cargar()}
-            placeholder="Buscar por número, descripción, solicitante o DNI..."
-            className="outline-none text-sm w-full"
-          />
+      {/* Filtros (RF-EXP-12) */}
+      <div className="bg-white rounded-2xl border border-blue-100 p-4 mb-5 space-y-2">
+        <div className="flex flex-wrap gap-3 items-center">
+          <div className="flex items-center gap-2 border border-slate-300 rounded-xl px-3 py-2 flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-slate-400" />
+            <input
+              maxLength={LIMITS.busqueda}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && cargar()}
+              placeholder="Buscar por número, descripción, solicitante o DNI..."
+              className="outline-none text-sm w-full"
+            />
+          </div>
+          <select value={estadoFiltro} onChange={(e) => setEstadoFiltro(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            <option value="">Todos los estados</option>
+            <option value="Ingresado">Ingresado</option>
+            <option value="En Comisión">En Comisión</option>
+            <option value="Con Despacho">Con Despacho</option>
+            <option value="Aprobado">Aprobado</option>
+            <option value="Rechazado">Rechazado</option>
+            <option value="Resuelto">Resuelto</option>
+          </select>
+          <select value={categoriaFiltro} onChange={(e) => setCategoriaFiltro(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            <option value="">Todas las categorías</option>
+            <option value="docente">Docente</option>
+            <option value="estudiante">Estudiante</option>
+            <option value="otros">Otros</option>
+          </select>
+          <select value={comisionFiltro} onChange={(e) => setComisionFiltro(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            <option value="">Todas las comisiones</option>
+            {comisiones.map((c) => (
+              <option key={c.ID_Comision} value={c.ID_Comision}>{c.nombre}</option>
+            ))}
+          </select>
+          <input type="date" value={desdeFiltro} onChange={(e) => setDesdeFiltro(e.target.value)} title="Desde" className="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input type="date" value={hastaFiltro} onChange={(e) => setHastaFiltro(e.target.value)} title="Hasta" className="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <button onClick={cargar} className="px-4 py-2 rounded-xl bg-[#0a2558] text-white text-xs font-semibold">
+            Buscar
+          </button>
         </div>
-        <select value={estadoFiltro} onChange={(e) => setEstadoFiltro(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-          <option value="">Todos los estados</option>
-          <option value="Ingresado">Ingresado</option>
-          <option value="En Comisión">En Comisión</option>
-          <option value="Con Despacho">Con Despacho</option>
-          <option value="Aprobado">Aprobado</option>
-          <option value="Rechazado">Rechazado</option>
-          <option value="Resuelto">Resuelto</option>
-        </select>
-        <select value={categoriaFiltro} onChange={(e) => setCategoriaFiltro(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-          <option value="">Todas las categorías</option>
-          <option value="docente">Docente</option>
-          <option value="estudiante">Estudiante</option>
-          <option value="otros">Otros</option>
-        </select>
-        <button onClick={cargar} className="px-4 py-2 rounded-xl bg-[#0a2558] text-white text-xs font-semibold">
-          Buscar
-        </button>
+        <FieldError message={filtroError} />
       </div>
 
       <div className="bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
@@ -154,7 +222,7 @@ export default function Expediente() {
               <tr>
                 <th className="px-4 py-3">N° Expediente</th>
                 <th className="px-4 py-3">Descripción / Trámite</th>
-                <th className="px-4 py-3">Solicitante</th>
+                <th className="px-4 py-3">Solicitante / Resp.</th>
                 <th className="px-4 py-3">Comisión</th>
                 <th className="px-4 py-3">Estado</th>
                 <th className="px-4 py-3 text-right">Acciones</th>
@@ -201,7 +269,11 @@ export default function Expediente() {
                     {puedeGestionar && (
                       <>
                         <button
-                          onClick={() => setArchivoModal(e)}
+                          onClick={() => {
+                            setArchivoModal(e);
+                            setFileToUpload(null);
+                            setFileError("");
+                          }}
                           className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 text-[#0a2558] hover:bg-sky-100 text-xs font-semibold"
                           title="Adjuntar archivo"
                         >
@@ -214,9 +286,22 @@ export default function Expediente() {
                         >
                           <CloudUpload className="w-3.5 h-3.5" />
                         </button>
+                        {e.drive_file_id && (
+                          <button
+                            onClick={() => handleEliminarDrive(e)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold"
+                            title="Eliminar archivo de Google Drive (RF-EXP-09)"
+                          >
+                            <CloudOff className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         {e.estado === "Rechazado" && (
                           <button
-                            onClick={() => setModalReingreso(e)}
+                            onClick={() => {
+                              setModalReingreso(e);
+                              setMotivoReingreso("");
+                              setMotivoError("");
+                            }}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1d63dc] text-white text-xs font-semibold"
                           >
                             <RotateCcw className="w-3.5 h-3.5" /> Reingresar
@@ -247,20 +332,36 @@ export default function Expediente() {
         </div>
       </div>
 
-      {/* Modal Reingreso */}
+      {/* Modal Reingreso (RF-EXP-04) */}
       {modalReingreso && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <form onSubmit={handleReingresar} className="bg-white rounded-2xl shadow-xl border border-blue-100 max-w-md w-full p-5 space-y-3">
+          <form onSubmit={handleReingresar} noValidate className="bg-white rounded-2xl shadow-xl border border-blue-100 max-w-md w-full p-5 space-y-3">
             <h3 className="text-sm font-bold text-[#0a2558] m-0">
               Reingresar Expediente {modalReingreso.numeroExpediente}
             </h3>
-            <textarea
-              rows={3}
-              placeholder="Informe / documentación anexa para el reingreso..."
-              value={motivoReingreso}
-              onChange={(e) => setMotivoReingreso(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            />
+            {modalReingreso.motivoRechazo && (
+              <p className="text-xs bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-amber-900 m-0">
+                <strong>Motivo de rechazo previo:</strong> {modalReingreso.motivoRechazo}
+              </p>
+            )}
+            <div>
+              <div className="flex justify-between mb-1">
+                <label className="text-xs font-semibold text-slate-700">Informe / documentación anexa *</label>
+                <CharCounter value={motivoReingreso} max={LIMITS.motivoReingreso} />
+              </div>
+              <textarea
+                rows={3}
+                maxLength={LIMITS.motivoReingreso}
+                placeholder="Detalle las correcciones o nuevos informes presentados (mín. 5 caracteres)..."
+                value={motivoReingreso}
+                onChange={(e) => {
+                  setMotivoReingreso(e.target.value);
+                  setMotivoError(validateText(e.target.value, "Motivo de reingreso", { required: true, min: 5, max: LIMITS.motivoReingreso }));
+                }}
+                className={inputClass(motivoError)}
+              />
+              <FieldError message={motivoError} />
+            </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setModalReingreso(null)} className="px-4 py-2 rounded-xl border text-xs">Cancelar</button>
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#154696] text-white text-xs font-semibold">Confirmar Reingreso</button>
@@ -269,14 +370,29 @@ export default function Expediente() {
         </div>
       )}
 
-      {/* Modal Adjunto */}
+      {/* Modal Adjunto (RF-EXP-11) */}
       {archivoModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <form onSubmit={handleSubirAdjunto} className="bg-white rounded-2xl shadow-xl border border-blue-100 max-w-md w-full p-5 space-y-3">
+          <form onSubmit={handleSubirAdjunto} noValidate className="bg-white rounded-2xl shadow-xl border border-blue-100 max-w-md w-full p-5 space-y-3">
             <h3 className="text-sm font-bold text-[#0a2558] m-0">
               Adjuntar Archivo a Expediente {archivoModal.numeroExpediente}
             </h3>
-            <input type="file" onChange={(e) => setFileToUpload(e.target.files?.[0] || null)} className="w-full text-sm" />
+            <p className="text-[11px] text-slate-500 m-0">
+              Formatos admitidos: {ALLOWED_FILE_EXTENSIONS.join(", ").toUpperCase()} · Tamaño máximo: {MAX_FILE_SIZE_MB} MB.
+            </p>
+            <div>
+              <input
+                type="file"
+                accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png"
+                onChange={(e) => {
+                  const f = e.target.files?.[0] || null;
+                  setFileToUpload(f);
+                  setFileError(f ? validateFileUpload(f) : "Debe seleccionar un archivo.");
+                }}
+                className="w-full text-sm"
+              />
+              <FieldError message={fileError} />
+            </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setArchivoModal(null)} className="px-4 py-2 rounded-xl border text-xs">Cancelar</button>
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#154696] text-white text-xs font-semibold">Subir</button>

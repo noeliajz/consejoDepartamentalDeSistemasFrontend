@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import LayoutAdmin from "../Components/LayoutAdmin";
 import api, { getErrorMessage } from "../services/api";
+import { CharCounter, FieldError, inputClass } from "../Components/FormFieldFeedback";
+import { LIMITS, validateText } from "../utils/validators";
 
 const FERIADOS_FIJOS_AR = new Set([
   "01-01",
@@ -69,6 +71,7 @@ export default function Notificacion() {
   );
   const [resultadoEnvio, setResultadoEnvio] = useState(null);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
   const [enviando, setEnviando] = useState(false);
   const inicializadoRef = useRef(false);
   const resultadoRef = useRef(null);
@@ -155,6 +158,13 @@ export default function Notificacion() {
     }
     if (modo !== "citacion" && seleccionados.length === 0) {
       setError("Seleccioná al menos un consejero destinatario.");
+      return;
+    }
+    const errAsunto = validateText(asunto, "Asunto", { required: true, min: 3, max: LIMITS.notifAsunto });
+    const errMsg = validateText(mensaje, "Mensaje institucional", { required: true, min: 5, max: LIMITS.notifMensaje });
+    setFieldErrors({ asunto: errAsunto, mensaje: errMsg });
+    if (errAsunto || errMsg) {
+      setError(errAsunto || errMsg);
       return;
     }
 
@@ -524,22 +534,38 @@ export default function Notificacion() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Asunto</label>
+              <div className="flex justify-between mb-1">
+                <label className="text-xs font-semibold text-slate-700">Asunto *</label>
+                <CharCounter value={asunto} max={LIMITS.notifAsunto} />
+              </div>
               <input
+                maxLength={LIMITS.notifAsunto}
                 value={asunto}
-                onChange={(e) => setAsunto(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#154696] outline-none text-sm"
+                onChange={(e) => {
+                  setAsunto(e.target.value);
+                  setFieldErrors((p) => ({ ...p, asunto: validateText(e.target.value, "Asunto", { required: true, min: 3, max: LIMITS.notifAsunto }) }));
+                }}
+                className={inputClass(fieldErrors.asunto)}
               />
+              <FieldError message={fieldErrors.asunto} />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Mensaje institucional</label>
+              <div className="flex justify-between mb-1">
+                <label className="text-xs font-semibold text-slate-700">Mensaje institucional *</label>
+                <CharCounter value={mensaje} max={LIMITS.notifMensaje} />
+              </div>
               <textarea
                 rows={4}
+                maxLength={LIMITS.notifMensaje}
                 value={mensaje}
-                onChange={(e) => setMensaje(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#154696] outline-none text-sm"
+                onChange={(e) => {
+                  setMensaje(e.target.value);
+                  setFieldErrors((p) => ({ ...p, mensaje: validateText(e.target.value, "Mensaje", { required: true, min: 5, max: LIMITS.notifMensaje }) }));
+                }}
+                className={inputClass(fieldErrors.mensaje)}
               />
+              <FieldError message={fieldErrors.mensaje} />
             </div>
 
             {error && (

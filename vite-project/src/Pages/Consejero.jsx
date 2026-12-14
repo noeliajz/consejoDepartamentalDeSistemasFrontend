@@ -13,6 +13,8 @@ import {
 import LayoutAdmin from "../Components/LayoutAdmin";
 import api, { getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { CharCounter, FieldError, inputClass } from "../Components/FormFieldFeedback";
+import { LIMITS, hasErrors, validateDate, validateDateRange, validateText } from "../utils/validators";
 
 export default function Consejero() {
   const { puedeGestionarConsejeros } = useAuth();
@@ -20,16 +22,23 @@ export default function Consejero() {
   const [licencias, setLicencias] = useState([]);
   const [q, setQ] = useState("");
   const [claustro, setClaustro] = useState("");
+  const [tipoFiltro, setTipoFiltro] = useState("");
   const [estado, setEstado] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [modalLicencia, setModalLicencia] = useState(null);
   const [licForm, setLicForm] = useState({ fechaInicio: "", fechaFin: "", motivo: "" });
+  const [licErrors, setLicErrors] = useState({});
 
   const cargar = async () => {
     try {
       const [rCons, rLic] = await Promise.all([
         api.get("/consejeros", {
-          params: { q: q || undefined, claustro: claustro || undefined, estado: estado || undefined },
+          params: {
+            q: q.trim() || undefined,
+            claustro: claustro || undefined,
+            tipo: tipoFiltro || undefined,
+            estado: estado || undefined,
+          },
         }),
         api.get("/licencias"),
       ]);
@@ -42,7 +51,7 @@ export default function Consejero() {
 
   useEffect(() => {
     cargar();
-  }, [claustro, estado]);
+  }, [claustro, tipoFiltro, estado]);
 
   const handleRecalcular = async (id) => {
     try {
@@ -74,21 +83,35 @@ export default function Consejero() {
 
   const handleGuardarLicencia = async (e) => {
     e.preventDefault();
-    if (!licForm.fechaInicio || !licForm.fechaFin || !licForm.motivo.trim()) {
-      alert("Completá fecha de inicio, fecha de fin y motivo.");
-      return;
-    }
+    const errs = {
+      fechaInicio: validateDate(licForm.fechaInicio, "Fecha de inicio", { required: true }),
+      fechaFin:
+        validateDate(licForm.fechaFin, "Fecha de fin", { required: true }) ||
+        validateDateRange(licForm.fechaInicio, licForm.fechaFin, "La fecha de fin no puede ser anterior a la fecha de inicio."),
+      motivo: validateText(licForm.motivo, "Motivo", { required: true, min: 3, max: LIMITS.licenciaMotivo }),
+    };
+    setLicErrors(errs);
+    if (hasErrors(errs)) return;
+
     try {
-      await api.post("/licencias", {
+      const res = await api.post("/licencias", {
         ID_Consejero: modalLicencia.ID_Consejero,
-        ...licForm,
+        fechaInicio: licForm.fechaInicio,
+        fechaFin: licForm.fechaFin,
+        motivo: licForm.motivo.trim(),
       });
       setModalLicencia(null);
       setLicForm({ fechaInicio: "", fechaFin: "", motivo: "" });
-      setMensaje("Licencia registrada correctamente.");
+      setLicErrors({});
+      const sup = res.data?.suplente_activado;
+      setMensaje(
+        sup
+          ? `Licencia registrada. Se activó automáticamente al suplente ${sup.nombre} en reemplazo de ${sup.titular_reemplazado} (RF-US-10).`
+          : "Licencia registrada correctamente."
+      );
       cargar();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setLicErrors({ motivo: getErrorMessage(err) });
     }
   };
 
@@ -162,6 +185,15 @@ export default function Consejero() {
           <option value="docente">Docente</option>
           <option value="estudiante">Estudiante</option>
           <option value="graduado">Graduado</option>
+        </select>
+        <select
+          value={tipoFiltro}
+          onChange={(e) => setTipoFiltro(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+        >
+          <option value="">Todos los tipos</option>
+          <option value="titular">Titular</option>
+          <option value="suplente">Suplente</option>
         </select>
         <select
           value={estado}
@@ -313,18 +345,52 @@ export default function Consejero() {
               <h3 className="text-sm font-bold m-0">Registrar Licencia — {modalLicencia.nombreCompleto}</h3>
               <button onClick={() => setModalLicencia(null)}><XCircle className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleGuardarLicencia} className="p-5 space-y-3">
+            <form onSubmit={handleGuardarLicencia} noValidate className="p-5 space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Fecha Inicio *</label>
-                <input type="date" value={licForm.fechaInicio} onChange={(e) => setLicForm({ ...licForm, fechaInicio: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <input
+                  type="date"
+                  value={licForm.fechaInicio}
+                  onChange={(e) => {
+                    setLicForm({ ...licForm, fechaInicio: e.target.value });
+                    setLicErrors((p) => ({ ...p, fechaInicio: validateDate(e.target.value, "Fecha de inicio", { required: true }) }));
+                  }}
+                  className={inputClass(licErrors.fechaInicio)}
+                />
+                <FieldError message={licErrors.fechaInicio} />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Fecha Fin *</label>
-                <input type="date" value={licForm.fechaFin} onChange={(e) => setLicForm({ ...licForm, fechaFin: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <input
+                  type="date"
+                  value={licForm.fechaFin}
+                  onChange={(e) => {
+                    setLicForm({ ...licForm, fechaFin: e.target.value });
+                    setLicErrors((p) => ({
+                      ...p,
+                      fechaFin: validateDate(e.target.value, "Fecha de fin", { required: true }) || validateDateRange(licForm.fechaInicio, e.target.value),
+                    }));
+                  }}
+                  className={inputClass(licErrors.fechaFin)}
+                />
+                <FieldError message={licErrors.fechaFin} />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Motivo *</label>
-                <textarea rows={3} value={licForm.motivo} onChange={(e) => setLicForm({ ...licForm, motivo: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <div className="flex justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-700">Motivo *</label>
+                  <CharCounter value={licForm.motivo} max={LIMITS.licenciaMotivo} />
+                </div>
+                <textarea
+                  rows={3}
+                  maxLength={LIMITS.licenciaMotivo}
+                  value={licForm.motivo}
+                  onChange={(e) => {
+                    setLicForm({ ...licForm, motivo: e.target.value });
+                    setLicErrors((p) => ({ ...p, motivo: validateText(e.target.value, "Motivo", { required: true, min: 3, max: LIMITS.licenciaMotivo }) }));
+                  }}
+                  className={inputClass(licErrors.motivo)}
+                />
+                <FieldError message={licErrors.motivo} />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setModalLicencia(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Cancelar</button>

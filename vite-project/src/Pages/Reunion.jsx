@@ -110,7 +110,10 @@ export default function Reunion() {
             <tbody className="divide-y divide-blue-50">
               {reuniones.map((r) => (
                 <tr key={r.ID_Reunion} className="hover:bg-blue-50/40">
-                  <td className="px-4 py-3 font-bold text-[#0a2558]">{r.fecha}</td>
+                  <td className="px-4 py-3 font-bold text-[#0a2558]">
+                    {r.fecha}
+                    {r.horaProgramada && <span className="block text-xs font-normal text-slate-500">{r.horaProgramada} hs</span>}
+                  </td>
                   <td className="px-4 py-3">
                     {r.tipo} · <span className="text-[#154696] font-semibold">{r.subtipo || "Ordinaria"}</span>
                     {r.comision_nombre && <span className="block text-xs text-slate-500">{r.comision_nombre}</span>}

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Play, Lock, ListPlus, Bell, CheckSquare, UserCheck, UserX, ExternalLink } from "lucide-react";
+import { Play, Lock, ListPlus, Bell, CheckSquare, UserCheck, UserX, ExternalLink, FileDown } from "lucide-react";
 import LayoutAdmin from "../Components/LayoutAdmin";
-import api, { getErrorMessage } from "../services/api";
+import api, { descargarArchivo, getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
 export default function VerReunion() {
@@ -117,26 +117,35 @@ export default function VerReunion() {
   return (
     <LayoutAdmin
       title={`Sesión #${reunion.ID_Reunion} — ${reunion.tipo} (${reunion.subtipo || "Ordinaria"})`}
-      subtitle={`Fecha: ${reunion.fecha} · Lugar: ${reunion.lugar} · Estado: ${reunion.estado} · Quórum: ${reunion.quorumPresente ?? 0}/${reunion.quorumRequerido ?? 0}`}
+      subtitle={`Fecha: ${reunion.fecha}${reunion.horaProgramada ? ` · Hora: ${reunion.horaProgramada} hs` : ""} · Lugar: ${reunion.lugar} · Estado: ${reunion.estado} · Quórum: ${reunion.quorumPresente ?? 0}/${reunion.quorumRequerido ?? 0}`}
       actions={
-        puedeGestionar && !cerrada && (
-          <>
-            <button onClick={armarODD} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 text-[#0a2558] border border-blue-200 text-xs font-semibold">
-              <ListPlus className="w-3.5 h-3.5" /> Armar ODD
-            </button>
-            <button onClick={convocar} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold">
-              <Bell className="w-3.5 h-3.5" /> Citar WhatsApp/Email
-            </button>
-            {reunion.estado !== "En Curso" && (
-              <button onClick={iniciarSesion} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#154696] text-white text-xs font-semibold">
-                <Play className="w-3.5 h-3.5" /> Iniciar Sesión
+        <>
+          <button
+            onClick={() => descargarArchivo(`/reuniones/${id}/orden-dia/pdf`, `OrdenDelDia_Reunion_${id}.pdf`)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-[#154696] border border-blue-200 text-xs font-semibold"
+            title="Exportar Orden del Día a PDF (CU-05)"
+          >
+            <FileDown className="w-3.5 h-3.5" /> ODD PDF
+          </button>
+          {puedeGestionar && !cerrada && (
+            <>
+              <button onClick={armarODD} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 text-[#0a2558] border border-blue-200 text-xs font-semibold">
+                <ListPlus className="w-3.5 h-3.5" /> Armar ODD
               </button>
-            )}
-            <button onClick={cerrarSesion} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0a2558] text-white text-xs font-semibold">
-              <Lock className="w-3.5 h-3.5" /> Cerrar Sesión
-            </button>
-          </>
-        )
+              <button onClick={convocar} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold">
+                <Bell className="w-3.5 h-3.5" /> Citar WhatsApp/Email
+              </button>
+              {reunion.estado !== "En Curso" && (
+                <button onClick={iniciarSesion} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#154696] text-white text-xs font-semibold">
+                  <Play className="w-3.5 h-3.5" /> Iniciar Sesión
+                </button>
+              )}
+              <button onClick={cerrarSesion} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0a2558] text-white text-xs font-semibold">
+                <Lock className="w-3.5 h-3.5" /> Cerrar Sesión
+              </button>
+            </>
+          )}
+        </>
       }
     >
       {mensaje && <div className="mb-4 p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs font-semibold text-[#0a2558]">{mensaje}</div>}

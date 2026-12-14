@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { GitBranch, FileDown, FileSpreadsheet, Paperclip, Scale } from "lucide-react";
+import { GitBranch, FileDown, FileSpreadsheet, Paperclip, Scale, Search } from "lucide-react";
 import LayoutAdmin from "../Components/LayoutAdmin";
 import api, { descargarArchivo, getErrorMessage } from "../services/api";
+import { LIMITS } from "../utils/validators";
 
 export default function Trazabilidad() {
   const [searchParams] = useSearchParams();
   const [expedientes, setExpedientes] = useState([]);
+  const [codigoBusqueda, setCodigoBusqueda] = useState("");
   const [selectedId, setSelectedId] = useState(searchParams.get("exp") || "");
   const [traza, setTraza] = useState(null);
   const [error, setError] = useState("");
@@ -35,12 +37,34 @@ export default function Trazabilidad() {
       .catch((err) => setError(getErrorMessage(err)));
   }, [selectedId]);
 
+  // CU-08 / RF-TRAZ-01: búsqueda directa por código / número de expediente
+  const buscarPorCodigo = (e) => {
+    e.preventDefault();
+    const q = codigoBusqueda.trim().toLowerCase();
+    if (!q) {
+      setError("Ingresá un código o número de expediente para buscar.");
+      return;
+    }
+    const found = expedientes.find(
+      (ex) =>
+        String(ex.numeroExpediente || "").toLowerCase().includes(q) ||
+        String(ex.ID_Expediente) === q
+    );
+    if (!found) {
+      setTraza(null);
+      setError("No se encontró el expediente.");
+      return;
+    }
+    setError("");
+    setSelectedId(String(found.ID_Expediente));
+  };
+
   const exp = traza?.expediente;
 
   return (
     <LayoutAdmin
       title="Trazabilidad Completa de Expedientes"
-      subtitle="Historial real desde mesa de entradas, comisiones, dictámenes, votaciones, actas y disposiciones (RF-TRAZ-02/03)"
+      subtitle="Seguimiento en tiempo real desde mesa de entradas, comisiones, dictámenes, votaciones, actas y disposiciones (RF-TRAZ-01/02/03)"
       actions={
         selectedId && (
           <>
@@ -60,26 +84,46 @@ export default function Trazabilidad() {
         )
       }
     >
-      <div className="bg-white rounded-2xl border border-blue-100 p-4 mb-5">
-        <label className="block text-xs font-semibold text-slate-700 mb-1">Seleccionar Expediente</label>
-        <select
-          value={selectedId}
-          onChange={(e) => setSelectedId(e.target.value)}
-          className="w-full sm:w-96 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
-        >
-          {expedientes.map((e) => (
-            <option key={e.ID_Expediente} value={e.ID_Expediente}>
-              {e.numeroExpediente || `#${e.ID_Expediente}`} — {e.descripcion?.slice(0, 60)} ({e.estado})
-            </option>
-          ))}
-        </select>
+      <div className="bg-white rounded-2xl border border-blue-100 p-4 mb-5 grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+        <form onSubmit={buscarPorCodigo} className="flex gap-2 items-end">
+          <div className="flex-1">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Buscar por código de expediente (CU-08)</label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                maxLength={LIMITS.numeroExpediente}
+                value={codigoBusqueda}
+                onChange={(e) => setCodigoBusqueda(e.target.value)}
+                placeholder="Ej. EXP-2026-001"
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-[#154696]"
+              />
+            </div>
+          </div>
+          <button type="submit" className="px-4 py-2 rounded-xl bg-[#0a2558] text-white text-xs font-semibold h-[38px]">
+            Buscar
+          </button>
+        </form>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">O seleccionar expediente de la lista</label>
+          <select
+            value={selectedId}
+            onChange={(e) => setSelectedId(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+          >
+            {expedientes.map((e) => (
+              <option key={e.ID_Expediente} value={e.ID_Expediente}>
+                {e.numeroExpediente || `#${e.ID_Expediente}`} — {e.descripcion?.slice(0, 60)} ({e.estado})
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      {error && <div className="mb-4 p-3 rounded-xl bg-blue-50 border border-blue-300 text-xs text-[#0a2558]">{error}</div>}
+      {error && <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-300 text-xs font-semibold text-red-900">{error}</div>}
 
       {exp && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Linea de tiempo oficial */}
           <div className="lg:col-span-7 bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
             <div className="px-5 py-3.5 bg-[#0a2558] text-white flex items-center justify-between">
               <span className="text-sm font-bold flex items-center gap-2">
@@ -105,7 +149,6 @@ export default function Trazabilidad() {
             </div>
           </div>
 
-          {/* Dictamenes y Adjuntos */}
           <div className="lg:col-span-5 space-y-5">
             <div className="bg-white rounded-2xl border border-blue-100 shadow-xs overflow-hidden">
               <div className="px-5 py-3.5 bg-[#154696] text-white">

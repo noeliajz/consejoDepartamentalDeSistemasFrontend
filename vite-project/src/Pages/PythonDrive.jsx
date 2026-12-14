@@ -15,6 +15,7 @@ import {
 import LayoutAdmin from "../Components/LayoutAdmin";
 import api, { descargarArchivo, getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { ALLOWED_FILE_EXTENSIONS, MAX_FILE_SIZE_MB, validateFileUpload } from "../utils/validators";
 
 function formatBytes(bytes) {
   const n = Number(bytes);
@@ -102,8 +103,9 @@ export default function PythonDrive() {
   };
 
   const handleUpload = async () => {
-    if (!selectedFile) {
-      setMensaje({ tipo: "info", texto: "Seleccioná un archivo primero." });
+    const errFile = validateFileUpload(selectedFile);
+    if (errFile) {
+      setMensaje({ tipo: "error", texto: errFile });
       return;
     }
     try {
@@ -269,22 +271,36 @@ export default function PythonDrive() {
       )}
 
       {puedeGestionar && (
-        <div className="bg-white rounded-2xl border border-blue-100 p-5 mb-6 flex flex-wrap items-center gap-3">
-          <input
-            ref={inputRef}
-            type="file"
-            onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-            className="text-sm flex-1 min-w-[220px]"
-          />
-          <button
-            type="button"
-            onClick={handleUpload}
-            disabled={subiendo}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#154696] hover:bg-[#1d63dc] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
-          >
-            <Upload className="w-4 h-4" />
-            {subiendo ? "Subiendo..." : status?.conectado ? "Subir a Google Drive" : "Subir Archivo"}
-          </button>
+        <div className="bg-white rounded-2xl border border-blue-100 p-5 mb-6 space-y-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png"
+              onChange={(e) => {
+                const f = e.target.files?.[0] || null;
+                setSelectedFile(f);
+                if (f) {
+                  const errF = validateFileUpload(f);
+                  if (errF) setMensaje({ tipo: "error", texto: errF });
+                  else setMensaje(null);
+                }
+              }}
+              className="text-sm flex-1 min-w-[220px]"
+            />
+            <button
+              type="button"
+              onClick={handleUpload}
+              disabled={subiendo}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#154696] hover:bg-[#1d63dc] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+            >
+              <Upload className="w-4 h-4" />
+              {subiendo ? "Subiendo..." : status?.conectado ? "Subir a Google Drive" : "Subir Archivo"}
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-500 m-0">
+            Formatos permitidos: {ALLOWED_FILE_EXTENSIONS.join(", ").toUpperCase()} · Tamaño máximo: {MAX_FILE_SIZE_MB} MB (RF-EXP-11 / RNF-RD-06).
+          </p>
         </div>
       )}
 
